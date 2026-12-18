@@ -1,0 +1,10 @@
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_action REQUIRED)
+
+get_filename_component(_vc_real_src "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
+set(_vc_msgs_hints "${_vc_real_src}/../plaif_steam_msgs/install/plaif_steam_msgs" /opt/ros2/plaif)
+find_package(plaif_steam_msgs REQUIRED HINTS ${_vc_msgs_hints})
+get_filename_component(PLAIF_STEAM_MSGS_LIB_DIR "${plaif_steam_msgs_DIR}/../../../lib" ABSOLUTE)
+unset(_vc_msgs_hints)
+unset(_vc_real_src)

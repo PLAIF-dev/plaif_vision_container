@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>plaif_vision_container</name>
+  <version>0.1.0</version>
+  <description>31-line vision container integrating Zivid capture, wrinkle segmentation, and route planning</description>
+  <maintainer email="cjlee@plaif.com">cjlee</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>plaif_logger</depend>
+  <depend>plaif_steam_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>sw_segmentation</depend>
+  <depend>sw_zivid_camera</depend>
+  <depend>yaml-cpp</depend>
+
+  <exec_depend>launch_ros</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

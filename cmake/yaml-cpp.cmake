@@ -1,0 +1,17 @@
+find_package(yaml-cpp REQUIRED)
+
+if(NOT yaml-cpp_FOUND)
+  message(FATAL_ERROR "yaml-cpp does not exist")
+else()
+  if("${yaml-cpp_VERSION}" VERSION_EQUAL "${YAML_CPP_REQUIRED_VERSION}")
+    message(STATUS "yaml-cpp version is ${YAML_CPP_REQUIRED_VERSION}, which is the expected version")
+  elseif("${yaml-cpp_VERSION}" VERSION_LESS "${YAML_CPP_REQUIRED_VERSION}")
+    message(FATAL_ERROR "yaml-cpp version ${yaml-cpp_VERSION} is too old. Version ${YAML_CPP_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "yaml-cpp version ${yaml-cpp_VERSION} is newer than the expected version ${YAML_CPP_REQUIRED_VERSION}")
+  endif()
+endif()
+
+if(NOT TARGET yaml-cpp::yaml-cpp)
+  message(FATAL_ERROR "yaml-cpp package does not provide yaml-cpp::yaml-cpp")
+endif()

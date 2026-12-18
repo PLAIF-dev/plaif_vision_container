@@ -1,0 +1,17 @@
+find_package(GTest REQUIRED)
+
+if(NOT GTest_FOUND)
+  message(FATAL_ERROR "GTest does not exist")
+else()
+  if("${GTest_VERSION}" VERSION_EQUAL "${GTEST_REQUIRED_VERSION}")
+    message(STATUS "GTest version is ${GTEST_REQUIRED_VERSION}, which is the expected version")
+  elseif("${GTest_VERSION}" VERSION_LESS "${GTEST_REQUIRED_VERSION}")
+    message(FATAL_ERROR "GTest version ${GTest_VERSION} is too old. Version ${GTEST_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "GTest version ${GTest_VERSION} is newer than the expected version ${GTEST_REQUIRED_VERSION}")
+  endif()
+endif()
+
+if(NOT TARGET GTest::gtest_main)
+  message(FATAL_ERROR "GTest package does not provide GTest::gtest_main")
+endif()

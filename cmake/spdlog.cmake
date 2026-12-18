@@ -1,0 +1,17 @@
+find_package(spdlog REQUIRED)
+
+if(NOT spdlog_FOUND)
+  message(FATAL_ERROR "spdlog does not exist")
+else()
+  if("${spdlog_VERSION}" VERSION_EQUAL "${SPDLOG_REQUIRED_VERSION}")
+    message(STATUS "spdlog version is ${SPDLOG_REQUIRED_VERSION}, which is the expected version")
+  elseif("${spdlog_VERSION}" VERSION_LESS "${SPDLOG_REQUIRED_VERSION}")
+    message(FATAL_ERROR "spdlog version ${spdlog_VERSION} is too old. Version ${SPDLOG_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "spdlog version ${spdlog_VERSION} is newer than the expected version ${SPDLOG_REQUIRED_VERSION}")
+  endif()
+endif()
+
+if(NOT TARGET spdlog::spdlog)
+  message(FATAL_ERROR "spdlog package does not provide spdlog::spdlog")
+endif()

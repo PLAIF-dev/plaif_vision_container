@@ -1,0 +1,17 @@
+find_package(plaif_logger REQUIRED)
+
+if(NOT plaif_logger_FOUND)
+  message(FATAL_ERROR "plaif_logger does not exist")
+else()
+  if("${plaif_logger_VERSION}" VERSION_EQUAL "${PLAIF_LOGGER_REQUIRED_VERSION}")
+    message(STATUS "plaif_logger version is ${PLAIF_LOGGER_REQUIRED_VERSION}, which is the expected version")
+  elseif("${plaif_logger_VERSION}" VERSION_LESS "${PLAIF_LOGGER_REQUIRED_VERSION}")
+    message(FATAL_ERROR "plaif_logger version ${plaif_logger_VERSION} is too old. Version ${PLAIF_LOGGER_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "plaif_logger version ${plaif_logger_VERSION} is newer than the expected version ${PLAIF_LOGGER_REQUIRED_VERSION}")
+  endif()
+endif()
+
+if(NOT TARGET plaif_logger::plaif_logger)
+  message(FATAL_ERROR "plaif_logger package does not provide plaif_logger::plaif_logger")
+endif()
