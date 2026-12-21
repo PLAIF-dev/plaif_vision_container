@@ -110,16 +110,8 @@ class FakePolisher final : public IPolishing {
   int polish_calls{0};
   int fallback_calls{0};
   std::string last_seat_id;
-  PolishingRes next_polish_res{
-      PolishingErr::kOk,
-      {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{10.0, 20.0, 30.0, 0.0, 0.0, 0.0}, 100.0, true}}}},
-      {},
-      ""};
-  PolishingRes next_fallback_res{
-      PolishingErr::kOk,
-      {CellWaypointPlan{"robot_2", {PolishingWaypoint{0U, ArmId::kArmR, WaypointPose{50.0, -20.0, 40.0, 0.0, 0.0, 0.0}, 80.0, true}}}},
-      {},
-      ""};
+  PolishingRes next_polish_res{PolishingErr::kOk, {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{10.0, 20.0, 30.0, 0.0, 0.0, 0.0}, 100.0, true}}}}, {}, ""};
+  PolishingRes next_fallback_res{PolishingErr::kOk, {CellWaypointPlan{"robot_2", {PolishingWaypoint{0U, ArmId::kArmR, WaypointPose{50.0, -20.0, 40.0, 0.0, 0.0, 0.0}, 80.0, true}}}}, {}, ""};
 };
 
 class RecordingArtifactWriter final : public IArtifactWriter {
@@ -154,7 +146,8 @@ class RecordingStageReporter final : public IStageReporter {
 };
 
 // test/p0-a/plan.md P0-A A1
-TEST(VisionSessionTest, ExecutesCaptureSegmentPolishAndArtifactStagesInOrder) {
+TEST(VisionSessionTest,
+     ExecutesCaptureSegmentPolishAndArtifactStagesInOrder) {
   auto cam = std::make_shared<FakeCamera>();
   auto seg = std::make_shared<FakeSegmenter>();
   auto polisher = std::make_shared<FakePolisher>();
@@ -169,7 +162,9 @@ TEST(VisionSessionTest, ExecutesCaptureSegmentPolishAndArtifactStagesInOrder) {
   EXPECT_FALSE(outcome.restart_container);
   ASSERT_EQ(outcome.routes.size(), 1U);
   EXPECT_EQ(outcome.routes[0].cell, "robot_1");
-  EXPECT_NE(outcome.routes[0].route_json.find("\"waypoints\""), std::string::npos);
+  EXPECT_NE(outcome.routes[0].route_json.find("\"columns\""), std::string::npos);
+  EXPECT_NE(outcome.routes[0].route_json.find("\"movePose\""), std::string::npos);
+  EXPECT_NE(outcome.routes[0].route_json.find("\"poseMetersRad\""), std::string::npos);
   EXPECT_EQ(polisher->polish_calls, 1);
   EXPECT_EQ(writer->write_calls, 1);
   EXPECT_EQ(writer->last_seat_id, "SEAT000000001");
@@ -182,7 +177,8 @@ TEST(VisionSessionTest, ExecutesCaptureSegmentPolishAndArtifactStagesInOrder) {
 }
 
 // test/p0-a/plan.md P0-A A2
-TEST(VisionSessionTest, RejectsConcurrentRequestWhileSessionBusy) {
+TEST(VisionSessionTest,
+     RejectsConcurrentRequestWhileSessionBusy) {
   auto cam = std::make_shared<FakeCamera>();
   cam->block_in_capture = true;
   auto seg = std::make_shared<FakeSegmenter>();
@@ -194,9 +190,7 @@ TEST(VisionSessionTest, RejectsConcurrentRequestWhileSessionBusy) {
   VisionSessionCfg cfg{4, 4, "/etc/plaif/lr110.yml", {}};
   auto session = BuildVisionSessionWithDeps(cfg, cam, seg, polisher, writer);
 
-  auto first_future = std::async(std::launch::async, [&session, &first_reporter]() {
-    return session->ExecuteGoal(SeatSpec{"SEAT1", 1U, 1U, 1U, 1U}, first_reporter);
-  });
+  auto first_future = std::async(std::launch::async, [&session, &first_reporter]() { return session->ExecuteGoal(SeatSpec{"SEAT1", 1U, 1U, 1U, 1U}, first_reporter); });
   cam->WaitUntilEntered();
 
   const auto second = session->ExecuteGoal(SeatSpec{"SEAT2", 1U, 1U, 1U, 1U}, second_reporter);
@@ -210,7 +204,8 @@ TEST(VisionSessionTest, RejectsConcurrentRequestWhileSessionBusy) {
 }
 
 // test/p0-a/plan.md P0-A A3
-TEST(VisionSessionTest, EmitsBlindSpotWaypointsAndLatchesRestartOnGpuFault) {
+TEST(VisionSessionTest,
+     EmitsBlindSpotWaypointsAndLatchesRestartOnGpuFault) {
   auto cam = std::make_shared<FakeCamera>();
   auto seg = std::make_shared<FakeSegmenter>();
   seg->next_err = sw_segmentation::SegErr::kGpuFault;
@@ -238,16 +233,13 @@ TEST(VisionSessionTest, EmitsBlindSpotWaypointsAndLatchesRestartOnGpuFault) {
 }
 
 // test/p0-a/plan.md P0-A A4
-TEST(VisionSessionTest, OmitsCellsWithEmptyWaypoints) {
+TEST(VisionSessionTest,
+     EmitsEmptyPhaseJsonForCellsWithEmptyWaypoints) {
   auto cam = std::make_shared<FakeCamera>();
   auto seg = std::make_shared<FakeSegmenter>();
   auto polisher = std::make_shared<FakePolisher>();
   polisher->next_polish_res = {
-      PolishingErr::kOk,
-      {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{1.0, 2.0, 3.0, 0.0, 0.0, 0.0}, 100.0, true}}},
-       CellWaypointPlan{"robot_2", {}}},
-      {},
-      ""};
+      PolishingErr::kOk, {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{1.0, 2.0, 3.0, 0.0, 0.0, 0.0}, 100.0, true}}}, CellWaypointPlan{"robot_2", {}}}, {}, ""};
   auto writer = std::make_shared<RecordingArtifactWriter>();
   RecordingStageReporter reporter{};
 
@@ -256,12 +248,16 @@ TEST(VisionSessionTest, OmitsCellsWithEmptyWaypoints) {
 
   const auto outcome = session->ExecuteGoal(SeatSpec{"SEATEMPTY0001", 1U, 1U, 1U, 1U}, reporter);
   EXPECT_EQ(outcome.error_code, 0U);
-  ASSERT_EQ(outcome.routes.size(), 1U);
+  ASSERT_EQ(outcome.routes.size(), 2U);
   EXPECT_EQ(outcome.routes[0].cell, "robot_1");
+  EXPECT_EQ(outcome.routes[1].cell, "robot_2");
+  EXPECT_NE(outcome.routes[1].route_json.find("\"columns\""), std::string::npos);
+  EXPECT_EQ(outcome.routes[1].route_json.find("\"movePose\""), std::string::npos);
 }
 
 // test/p0-a/plan.md P0-A A5
-TEST(VisionSessionTest, StubSessionLogsFullProcessInputAndOutputViaPlaifLogger) {
+TEST(VisionSessionTest,
+     StubSessionLogsFullProcessInputAndOutputViaPlaifLogger) {
   const auto log_root = std::filesystem::temp_directory_path() / "plaif_vision_container_test_logs";
   std::filesystem::remove_all(log_root);
   setenv("PLAIF_LOG_DIR", log_root.c_str(), 1);
@@ -280,7 +276,9 @@ TEST(VisionSessionTest, StubSessionLogsFullProcessInputAndOutputViaPlaifLogger) 
   ASSERT_EQ(outcome.routes.size(), 2U);
   EXPECT_EQ(outcome.routes[0].cell, "robot_1");
   EXPECT_EQ(outcome.routes[1].cell, "robot_2");
-  EXPECT_NE(outcome.routes[0].route_json.find("\"waypoints\""), std::string::npos);
+  EXPECT_NE(outcome.routes[0].route_json.find("\"columns\""), std::string::npos);
+  EXPECT_NE(outcome.routes[0].route_json.find("\"movePose\""), std::string::npos);
+  EXPECT_NE(outcome.routes[0].route_json.find("\"poseMetersRad\""), std::string::npos);
   ASSERT_EQ(reporter.stages.size(), 3U);
   EXPECT_EQ(reporter.stages[0], VisionStage::kCapture);
   EXPECT_EQ(reporter.stages[1], VisionStage::kWrinkleDetect);
@@ -303,7 +301,8 @@ TEST(VisionSessionTest, StubSessionLogsFullProcessInputAndOutputViaPlaifLogger) 
 }
 
 // test/p0-a/plan.md P0-A A6
-TEST(VisionSessionTest, LoadsRobotCellsFromCellsYamlConfig) {
+TEST(VisionSessionTest,
+     LoadsRobotCellsFromCellsYamlConfig) {
   const auto cfg_root = std::filesystem::temp_directory_path() / "plaif_vision_cfg_test";
   std::filesystem::remove_all(cfg_root);
   std::filesystem::create_directories(cfg_root / "common");

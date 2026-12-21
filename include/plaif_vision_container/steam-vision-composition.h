@@ -24,9 +24,14 @@ struct SteamVisionConfig final {
   std::string model_task;
   std::string model_bundle;
   std::string artifact_dir;
+  int artifact_retention_days{180};
   std::vector<std::string> cell_names{"robot_1", "robot_2"};
   std::int64_t goal_accept_settle_ms{10};
   std::int64_t feedback_settle_ms{10};
+  std::int64_t cancel_deadline_ms{kDefaultCancelDeadlineMs};
+  std::size_t max_route_bytes{kDefaultMaxRouteBytes};
+  double preliminary_coverage_threshold{0.005};
+  double scanline_step_px{16.0};
   bool shutdown_on_gpu_fault{true};
 };
 

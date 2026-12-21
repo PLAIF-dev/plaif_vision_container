@@ -37,6 +37,17 @@ struct WaypointPose final {
   double rz_deg{0.0};
 };
 
+struct StudioPose final {
+  double x_m{0.0};
+  double y_m{0.0};
+  double z_m{0.0};
+  double rx_rad{0.0};
+  double ry_rad{0.0};
+  double rz_rad{0.0};
+};
+
+VISION_CONTAINER_EXPORT auto ToStudioPose(const WaypointPose& pose_mm_deg) noexcept -> StudioPose;
+
 struct PolishingWaypoint final {
   std::uint32_t step_idx{0};
   ArmId arm{ArmId::kArmL};

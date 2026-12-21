@@ -16,11 +16,11 @@ auto LoggingStubArtifactWriter::WriteSeatArtifacts(const ArtifactBundleView& bun
     return false;
   }
   const std::filesystem::path base_dir = output_dir_.empty() ? (plaif::logger::CurrentLogDirectory() / "pictures") : std::filesystem::path(output_dir_);
-  const std::filesystem::path overlay_path = base_dir / (bundle.seat_id + "_overlay.jpg");
+  const std::filesystem::path overlay_path = base_dir / (bundle.seat_id + "_overlay.jpeg");
   const std::filesystem::path raw_path = base_dir / (bundle.seat_id + "_raw.png");
   const std::size_t marks_cnt = bundle.overlay_marks != nullptr ? bundle.overlay_marks->size() : 0U;
-  LogInfo("artifact stub output input(seat_id={}, size={}x{}, rgb_bytes={}, mask_bytes={}, overlay_marks={}) -> planned_files(overlay={}, raw={})", bundle.seat_id, bundle.width,
-          bundle.height, bundle.rgb_bytes, bundle.mask_bytes, marks_cnt, overlay_path.string(), raw_path.string());
+  LogInfo("artifact stub output input(seat_id={}, size={}x{}, rgb_bytes={}, mask_bytes={}, overlay_marks={}) -> planned_files(overlay={}, raw={})", bundle.seat_id, bundle.width, bundle.height,
+          bundle.rgb_bytes, bundle.mask_bytes, marks_cnt, overlay_path.string(), raw_path.string());
   return true;
 }
 

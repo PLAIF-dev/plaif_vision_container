@@ -1,8 +1,8 @@
 #include <plaif_logger/logger.h>
 #include <plaif_vision_container/request-route-server.h>
-#include <rclcpp/rclcpp.hpp>
 
 #include <memory>
+#include <rclcpp/rclcpp.hpp>
 #include <string>
 
 #ifndef PLAIF_STEAM_CONFIG_DIR
@@ -15,14 +15,8 @@ auto main(int argc,
   auto logger = plaif::logger::Configure("plaif_vision_container");
   const std::string config_dir(PLAIF_STEAM_CONFIG_DIR);
 
-  plaif_vision_container::SteamVisionConfig cfg{};
-  cfg.config_dir = config_dir;
-  cfg.use_logging_stubs = true;
-  cfg.camera.default_settings_yml = config_dir + "/camera/2_plus_lr110.yml";
-  cfg.session.settings_yml_path = cfg.camera.default_settings_yml;
-
   LogInfo("plaif_vision_container starting config_dir={} action={}", config_dir, plaif_vision_container::kRequestRouteActionName);
-  auto node = std::make_shared<plaif_vision_container::RequestRouteServer>(cfg);
+  auto node = std::make_shared<plaif_vision_container::RequestRouteServer>(config_dir);
   rclcpp::spin(node);
   node.reset();
   LogInfo("plaif_vision_container stopped");

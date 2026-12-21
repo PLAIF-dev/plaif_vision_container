@@ -6,12 +6,14 @@ set(VISION_CONTAINER_EXPORT_DIR "${CMAKE_CURRENT_BINARY_DIR}/vision-container-ex
 add_library(
   ${CMAKE_LIB_TARGET_NAME} SHARED
   src/core/domain/interface-anchors.cpp
+  src/core/domain/alarm-code-map.cpp
   src/core/domain/waypoint-route-serializer.cpp
   src/core/domain/vision-session.cpp
   src/core/infra/steam-config-loader.cpp
   src/core/infra/logging-stub-polishing.cpp
   src/core/infra/logging-stub-artifact-writer.cpp
   src/core/infra/blind-spot-polishing.cpp
+  src/core/infra/wrinkle-mask-polishing.cpp
   src/core/infra/disk-artifact-writer.cpp
   src/core/composition/site/steam-vision-composition.cpp
 )
@@ -46,6 +48,9 @@ target_link_libraries(
     plaif::sw-cuda
     plaif_logger::plaif_logger
     yaml-cpp::yaml-cpp
+    nlohmann_json::nlohmann_json
+    JPEG::JPEG
+    PNG::PNG
     Threads::Threads
 )
 

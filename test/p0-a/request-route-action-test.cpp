@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 #include <plaif_logger/logger.h>
 #include <plaif_vision_container/request-route-server.h>
-#include <rclcpp/rclcpp.hpp>
-#include <rclcpp_action/rclcpp_action.hpp>
 #include <sw_segmentation/wrinkle-segmenter-factory.h>
 #include <sw_zivid_camera/zivid-camera-factory.h>
 
@@ -14,6 +12,8 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <rclcpp/rclcpp.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -86,16 +86,10 @@ class FaultInjectionSegmenter final : public sw_segmentation::IWrinkleSegmenter 
 
 class BlindSpotStubPolisher final : public IPolishing {
  public:
-  auto ComputeWaypoints(const PolishingReq&) -> PolishingRes override {
-    return {PolishingErr::kPlanningFailed, {}, {}, "should not run normal path"};
-  }
+  auto ComputeWaypoints(const PolishingReq&) -> PolishingRes override { return {PolishingErr::kPlanningFailed, {}, {}, "should not run normal path"}; }
 
   auto ComputeBlindSpotWaypoints(const SeatSpec&) -> PolishingRes override {
-    return {
-        PolishingErr::kOk,
-        {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{55.0, 15.0, 35.0, 0.0, 0.0, 0.0}, 80.0, true}}}},
-        {},
-        "blind_spot_fallback"};
+    return {PolishingErr::kOk, {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{55.0, 15.0, 35.0, 0.0, 0.0, 0.0}, 80.0, true}}}}, {}, "blind_spot_fallback"};
   }
 };
 
@@ -111,11 +105,7 @@ class BlockingStubPolisher final : public IPolishing {
       std::unique_lock<std::mutex> lock(mtx);
       cv.wait(lock, [this]() { return release; });
     }
-    return {
-        PolishingErr::kOk,
-        {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{1.0, 2.0, 3.0, 0.0, 0.0, 0.0}, 100.0, true}}}},
-        {},
-        req.seat.seat_id};
+    return {PolishingErr::kOk, {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{1.0, 2.0, 3.0, 0.0, 0.0, 0.0}, 100.0, true}}}}, {}, req.seat.seat_id};
   }
 
   auto ComputeBlindSpotWaypoints(const SeatSpec&) -> PolishingRes override { return {}; }
@@ -171,7 +161,8 @@ class SpinHarness final {
 };
 
 // test/p0-a/plan.md P0-A A7
-TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCellRoutes) {
+TEST(RequestRouteActionTest,
+     ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCellRoutes) {
   SteamVisionConfig cfg{};
   cfg.session = VisionSessionCfg{4, 4, "/etc/plaif/pj_hyundai_steam/camera/2_plus_lr110.yml", {}};
   cfg.camera.default_settings_yml = cfg.session.settings_yml_path;
@@ -200,9 +191,7 @@ TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCe
   bool all_feedback_before_result = true;
 
   rclcpp_action::Client<RequestRoute>::SendGoalOptions opts{};
-  opts.feedback_callback = [&fb_mtx, &fb_cv, &stages, &result_callback_seen, &all_feedback_before_result](
-                               ClientGoalHandle::SharedPtr,
-                               const std::shared_ptr<const RequestRoute::Feedback> fb) {
+  opts.feedback_callback = [&fb_mtx, &fb_cv, &stages, &result_callback_seen, &all_feedback_before_result](ClientGoalHandle::SharedPtr, const std::shared_ptr<const RequestRoute::Feedback> fb) {
     std::lock_guard<std::mutex> lock(fb_mtx);
     if (result_callback_seen) {
       all_feedback_before_result = false;
@@ -229,13 +218,13 @@ TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCe
   ASSERT_EQ(wrapped.result->routes.size(), 2U);
   EXPECT_EQ(wrapped.result->routes[0].cell, "robot_1");
   EXPECT_EQ(wrapped.result->routes[1].cell, "robot_2");
-  EXPECT_NE(wrapped.result->routes[0].route_json.find("\"waypoints\""), std::string::npos);
+  EXPECT_NE(wrapped.result->routes[0].route_json.find("\"columns\""), std::string::npos);
+  EXPECT_NE(wrapped.result->routes[0].route_json.find("\"movePose\""), std::string::npos);
+  EXPECT_NE(wrapped.result->routes[0].route_json.find("\"poseMetersRad\""), std::string::npos);
 
   {
     std::unique_lock<std::mutex> lock(fb_mtx);
-    fb_cv.wait_for(lock, std::chrono::seconds(2), [&stages, &result_callback_seen]() {
-      return result_callback_seen && stages.size() >= 3U;
-    });
+    fb_cv.wait_for(lock, std::chrono::seconds(2), [&stages, &result_callback_seen]() { return result_callback_seen && stages.size() >= 3U; });
     EXPECT_TRUE(all_feedback_before_result);
     EXPECT_EQ(stages, (std::vector<std::uint8_t>{kStageCapture, kStageWrinkleDetect, kStageRouteCalc}));
   }
@@ -258,7 +247,8 @@ TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCe
 }
 
 // test/p0-a/plan.md P0-A A8
-TEST(RequestRouteActionTest, RejectsCancelAndConcurrentGoalsOnRequestRouteAction) {
+TEST(RequestRouteActionTest,
+     AcceptsCancelAndRejectsConcurrentGoalsOnRequestRouteAction) {
   auto blocking_polisher = std::make_shared<BlockingStubPolisher>();
   sw_zivid_camera::ZividCameraCfg cam_cfg{};
   cam_cfg.expected_width = 4;
@@ -271,8 +261,7 @@ TEST(RequestRouteActionTest, RejectsCancelAndConcurrentGoalsOnRequestRouteAction
   auto writer = std::make_shared<NullArtifactWriter>();
   auto session = BuildVisionSessionWithDeps(VisionSessionCfg{4, 4, "/etc/plaif/lr110.yml", {}}, cam, seg, blocking_polisher, writer);
 
-  auto server = std::make_shared<RequestRouteServer>(
-      session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", true, 10, 10, false});
+  auto server = std::make_shared<RequestRouteServer>(session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", true, 10, 10, false, 5000});
   auto client_node = std::make_shared<rclcpp::Node>("request_route_test_client_a8");
   auto client = rclcpp_action::create_client<RequestRoute>(client_node, kRequestRouteActionName);
   SpinHarness harness(server, client_node);
@@ -283,9 +272,7 @@ TEST(RequestRouteActionTest, RejectsCancelAndConcurrentGoalsOnRequestRouteAction
   std::condition_variable fb_cv;
   std::vector<std::uint8_t> first_stages;
   rclcpp_action::Client<RequestRoute>::SendGoalOptions first_opts{};
-  first_opts.feedback_callback = [&fb_mtx, &fb_cv, &first_stages](
-                                     ClientGoalHandle::SharedPtr,
-                                     const std::shared_ptr<const RequestRoute::Feedback> fb) {
+  first_opts.feedback_callback = [&fb_mtx, &fb_cv, &first_stages](ClientGoalHandle::SharedPtr, const std::shared_ptr<const RequestRoute::Feedback> fb) {
     std::lock_guard<std::mutex> lock(fb_mtx);
     first_stages.push_back(fb->stage);
     fb_cv.notify_all();
@@ -315,29 +302,42 @@ TEST(RequestRouteActionTest, RejectsCancelAndConcurrentGoalsOnRequestRouteAction
   auto cancel_future = client->async_cancel_goal(first_handle);
   ASSERT_EQ(cancel_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
   const auto cancel_resp = cancel_future.get();
-  EXPECT_EQ(cancel_resp->return_code, action_msgs::srv::CancelGoal_Response::ERROR_REJECTED);
+  EXPECT_EQ(cancel_resp->return_code, action_msgs::srv::CancelGoal_Response::ERROR_NONE);
 
   blocking_polisher->Release();
 
   auto first_result_future = client->async_get_result(first_handle);
   ASSERT_EQ(first_result_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
   const auto wrapped = first_result_future.get();
-  EXPECT_EQ(wrapped.code, rclcpp_action::ResultCode::SUCCEEDED);
-  EXPECT_EQ(wrapped.result->error_code, 0U);
-  ASSERT_EQ(wrapped.result->routes.size(), 1U);
-  EXPECT_EQ(wrapped.result->routes[0].cell, "robot_1");
+  EXPECT_EQ(wrapped.code, rclcpp_action::ResultCode::CANCELED);
+  EXPECT_EQ(wrapped.result->error_code, static_cast<std::uint8_t>(VisionAlarmCode::kCancelled));
+
+  RequestRoute::Goal next_goal{};
+  next_goal.seat.seat_id = "SEAT_AFTER_CANCEL";
+  auto next_goal_future = client->async_send_goal(next_goal);
+  ASSERT_EQ(next_goal_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  auto next_handle = next_goal_future.get();
+  ASSERT_NE(next_handle, nullptr);
+
+  auto next_result_future = client->async_get_result(next_handle);
+  ASSERT_EQ(next_result_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto next_wrapped = next_result_future.get();
+  EXPECT_EQ(next_wrapped.code, rclcpp_action::ResultCode::SUCCEEDED);
+  EXPECT_EQ(next_wrapped.result->error_code, 0U);
+  ASSERT_EQ(next_wrapped.result->routes.size(), 1U);
+  EXPECT_EQ(next_wrapped.result->routes[0].cell, "robot_1");
 }
 
 // test/p0-a/plan.md P0-A A9
-TEST(RequestRouteActionTest, EmitsStageFeedbackAndBlindSpotFallbackOnGpuFault) {
+TEST(RequestRouteActionTest,
+     EmitsStageFeedbackAndBlindSpotFallbackOnGpuFault) {
   auto cam = std::make_shared<FaultInjectionCamera>();
   auto seg = std::make_shared<FaultInjectionSegmenter>();
   auto polisher = std::make_shared<BlindSpotStubPolisher>();
   auto writer = std::make_shared<NullArtifactWriter>();
   auto session = BuildVisionSessionWithDeps(VisionSessionCfg{4, 4, "/etc/plaif/lr110.yml", {}}, cam, seg, polisher, writer);
 
-  auto server = std::make_shared<RequestRouteServer>(
-      session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", false, 10, 10, false});
+  auto server = std::make_shared<RequestRouteServer>(session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", false, 10, 10, false});
   auto client_node = std::make_shared<rclcpp::Node>("request_route_test_client_a9");
   auto client = rclcpp_action::create_client<RequestRoute>(client_node, kRequestRouteActionName);
   SpinHarness harness(server, client_node);
