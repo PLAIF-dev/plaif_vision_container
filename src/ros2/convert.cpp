@@ -35,9 +35,7 @@ auto ToFeedbackMsg(const VisionStageProgress& progress) -> plaif_steam_msgs::act
   return feedback;
 }
 
-auto ToFeedbackMsg(VisionStage stage) -> plaif_steam_msgs::action::RequestRoute::Feedback {
-  return ToFeedbackMsg(DescribeVisionStage(stage));
-}
+auto ToFeedbackMsg(VisionStage stage) -> plaif_steam_msgs::action::RequestRoute::Feedback { return ToFeedbackMsg(DescribeVisionStage(stage)); }
 
 auto ToResultMsg(const VisionRequestOutcome& outcome) -> plaif_steam_msgs::action::RequestRoute::Result {
   plaif_steam_msgs::action::RequestRoute::Result result{};

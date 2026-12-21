@@ -1,8 +1,7 @@
 #include <gtest/gtest.h>
 #include <plaif_logger/logger.h>
 #include <plaif_vision_container/request-route-server.h>
-#include <rclcpp/rclcpp.hpp>
-#include <rclcpp_action/rclcpp_action.hpp>
+#include <plaif_vision_container/route-schema.h>
 #include <sw_segmentation/wrinkle-segmenter-factory.h>
 #include <sw_zivid_camera/zivid-camera-factory.h>
 
@@ -14,6 +13,8 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <rclcpp/rclcpp.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -70,6 +71,54 @@ class FaultInjectionCamera final : public sw_zivid_camera::IZividCamera {
   }
 };
 
+class BlockingCamera final : public sw_zivid_camera::IZividCamera {
+ public:
+  auto Connect() -> sw_zivid_camera::ZividCamErr override { return sw_zivid_camera::ZividCamErr::kOk; }
+  auto Disconnect() noexcept -> void override {}
+  auto State() const noexcept -> sw_zivid_camera::ZividCamState override { return sw_zivid_camera::ZividCamState::kReady; }
+
+  auto Capture(const sw_zivid_camera::ZividCaptureReq&,
+               sw_zivid_camera::ZividFrameBuf& out_buf) -> sw_zivid_camera::ZividCaptureRes override {
+    if (block_once) {
+      block_once = false;
+      {
+        std::lock_guard<std::mutex> lock(mtx);
+        entered = true;
+      }
+      cv.notify_all();
+      std::unique_lock<std::mutex> lock(mtx);
+      cv.wait(lock, [this]() { return release; });
+    }
+    if (out_buf.rgb_data != nullptr && out_buf.normal_xyz_data != nullptr && out_buf.snr_data != nullptr) {
+      out_buf.rgb_data[0] = 32U;
+      out_buf.normal_xyz_data[2] = 1.0F;
+      out_buf.snr_data[0] = 19.0F;
+    }
+    return {sw_zivid_camera::ZividCamErr::kOk, 4, 4, "ZVD-SIM-BLK", ""};
+  }
+
+  void WaitEntered() {
+    std::unique_lock<std::mutex> lock(mtx);
+    cv.wait(lock, [this]() { return entered; });
+  }
+
+  void Release() {
+    {
+      std::lock_guard<std::mutex> lock(mtx);
+      release = true;
+    }
+    cv.notify_all();
+  }
+
+  bool block_once{true};
+
+ private:
+  std::mutex mtx;
+  std::condition_variable cv;
+  bool entered{false};
+  bool release{false};
+};
+
 class FaultInjectionSegmenter final : public sw_segmentation::IWrinkleSegmenter {
  public:
   auto Initialize() -> sw_segmentation::SegStatus override { return {}; }
@@ -86,58 +135,20 @@ class FaultInjectionSegmenter final : public sw_segmentation::IWrinkleSegmenter 
 
 class BlindSpotStubPolisher final : public IPolishing {
  public:
-  auto ComputeWaypoints(const PolishingReq&) -> PolishingRes override {
-    return {PolishingErr::kPlanningFailed, {}, {}, "should not run normal path"};
-  }
+  auto ComputeWaypoints(const PolishingReq&) -> PolishingRes override { return {PolishingErr::kPlanningFailed, {}, {}, "should not run normal path"}; }
 
   auto ComputeBlindSpotWaypoints(const SeatSpec&) -> PolishingRes override {
-    return {
-        PolishingErr::kOk,
-        {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{55.0, 15.0, 35.0, 0.0, 0.0, 0.0}, 80.0, true}}}},
-        {},
-        "blind_spot_fallback"};
+    return {PolishingErr::kOk, {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{55.0, 15.0, 35.0, 0.0, 0.0, 0.0}, 80.0, true}}}}, {}, "blind_spot_fallback"};
   }
 };
 
-class BlockingStubPolisher final : public IPolishing {
+class SimplePolisher final : public IPolishing {
  public:
   auto ComputeWaypoints(const PolishingReq& req) -> PolishingRes override {
-    {
-      std::lock_guard<std::mutex> lock(mtx);
-      entered = true;
-    }
-    cv.notify_all();
-    {
-      std::unique_lock<std::mutex> lock(mtx);
-      cv.wait(lock, [this]() { return release; });
-    }
-    return {
-        PolishingErr::kOk,
-        {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{1.0, 2.0, 3.0, 0.0, 0.0, 0.0}, 100.0, true}}}},
-        {},
-        req.seat.seat_id};
+    return {PolishingErr::kOk, {CellWaypointPlan{"robot_1", {PolishingWaypoint{0U, ArmId::kArmL, WaypointPose{1.0, 2.0, 3.0, 0.0, 0.0, 0.0}, 100.0, true}}}}, {}, req.seat.seat_id};
   }
 
   auto ComputeBlindSpotWaypoints(const SeatSpec&) -> PolishingRes override { return {}; }
-
-  void WaitEntered() {
-    std::unique_lock<std::mutex> lock(mtx);
-    cv.wait(lock, [this]() { return entered; });
-  }
-
-  void Release() {
-    {
-      std::lock_guard<std::mutex> lock(mtx);
-      release = true;
-    }
-    cv.notify_all();
-  }
-
- private:
-  std::mutex mtx;
-  std::condition_variable cv;
-  bool entered{false};
-  bool release{false};
 };
 
 class NullArtifactWriter final : public IArtifactWriter {
@@ -171,7 +182,8 @@ class SpinHarness final {
 };
 
 // test/p0-a/plan.md P0-A A7
-TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCellRoutes) {
+TEST(RequestRouteActionTest,
+     ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCellRoutes) {
   SteamVisionConfig cfg{};
   cfg.session = VisionSessionCfg{4, 4, "/etc/plaif/pj_hyundai_steam/camera/2_plus_lr110.yml", {}};
   cfg.camera.default_settings_yml = cfg.session.settings_yml_path;
@@ -200,9 +212,7 @@ TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCe
   bool all_feedback_before_result = true;
 
   rclcpp_action::Client<RequestRoute>::SendGoalOptions opts{};
-  opts.feedback_callback = [&fb_mtx, &fb_cv, &stages, &result_callback_seen, &all_feedback_before_result](
-                               ClientGoalHandle::SharedPtr,
-                               const std::shared_ptr<const RequestRoute::Feedback> fb) {
+  opts.feedback_callback = [&fb_mtx, &fb_cv, &stages, &result_callback_seen, &all_feedback_before_result](ClientGoalHandle::SharedPtr, const std::shared_ptr<const RequestRoute::Feedback> fb) {
     std::lock_guard<std::mutex> lock(fb_mtx);
     if (result_callback_seen) {
       all_feedback_before_result = false;
@@ -229,13 +239,13 @@ TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCe
   ASSERT_EQ(wrapped.result->routes.size(), 2U);
   EXPECT_EQ(wrapped.result->routes[0].cell, "robot_1");
   EXPECT_EQ(wrapped.result->routes[1].cell, "robot_2");
-  EXPECT_NE(wrapped.result->routes[0].route_json.find("\"waypoints\""), std::string::npos);
+  EXPECT_TRUE(ValidateWrinkleRouteJson(wrapped.result->routes[0].route_json).valid);
+  EXPECT_TRUE(ValidateWrinkleRouteJson(wrapped.result->routes[1].route_json).valid);
+  EXPECT_NE(wrapped.result->routes[0].route_json.find("\"leftMove\""), std::string::npos);
 
   {
     std::unique_lock<std::mutex> lock(fb_mtx);
-    fb_cv.wait_for(lock, std::chrono::seconds(2), [&stages, &result_callback_seen]() {
-      return result_callback_seen && stages.size() >= 3U;
-    });
+    fb_cv.wait_for(lock, std::chrono::seconds(2), [&stages, &result_callback_seen]() { return result_callback_seen && stages.size() >= 3U; });
     EXPECT_TRUE(all_feedback_before_result);
     EXPECT_EQ(stages, (std::vector<std::uint8_t>{kStageCapture, kStageWrinkleDetect, kStageRouteCalc}));
   }
@@ -258,53 +268,32 @@ TEST(RequestRouteActionTest, ProcessesRequestRouteGoalAndEmitsStageFeedbackAndCe
 }
 
 // test/p0-a/plan.md P0-A A8
-TEST(RequestRouteActionTest, RejectsCancelAndConcurrentGoalsOnRequestRouteAction) {
-  auto blocking_polisher = std::make_shared<BlockingStubPolisher>();
-  sw_zivid_camera::ZividCameraCfg cam_cfg{};
-  cam_cfg.expected_width = 4;
-  cam_cfg.expected_height = 4;
-  cam_cfg.default_settings_yml = "/etc/plaif/lr110.yml";
-  auto cam = sw_zivid_camera::CreateLoggingStubZividCamera(cam_cfg);
-  ASSERT_EQ(cam->Connect(), sw_zivid_camera::ZividCamErr::kOk);
+TEST(RequestRouteActionTest,
+     AcceptsCooperativeCancelAndRejectsConcurrentGoal) {
+  auto blocking_cam = std::make_shared<BlockingCamera>();
   auto seg = sw_segmentation::CreateLoggingStubWrinkleSegmenter();
   ASSERT_EQ(seg->Initialize().err, sw_segmentation::SegErr::kOk);
+  auto polisher = std::make_shared<SimplePolisher>();
   auto writer = std::make_shared<NullArtifactWriter>();
-  auto session = BuildVisionSessionWithDeps(VisionSessionCfg{4, 4, "/etc/plaif/lr110.yml", {}}, cam, seg, blocking_polisher, writer);
+  VisionSessionCfg session_cfg{4, 4, "/etc/plaif/lr110.yml", {}};
+  session_cfg.cell_names = {"robot_1"};
+  auto session = BuildVisionSessionWithDeps(session_cfg, blocking_cam, seg, polisher, writer);
 
-  auto server = std::make_shared<RequestRouteServer>(
-      session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", true, 10, 10, false});
+  auto server = std::make_shared<RequestRouteServer>(session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", true, 10, 10, false, 1000, {"robot_1"}});
   auto client_node = std::make_shared<rclcpp::Node>("request_route_test_client_a8");
   auto client = rclcpp_action::create_client<RequestRoute>(client_node, kRequestRouteActionName);
   SpinHarness harness(server, client_node);
 
   ASSERT_TRUE(client->wait_for_action_server(std::chrono::seconds(5)));
 
-  std::mutex fb_mtx;
-  std::condition_variable fb_cv;
-  std::vector<std::uint8_t> first_stages;
-  rclcpp_action::Client<RequestRoute>::SendGoalOptions first_opts{};
-  first_opts.feedback_callback = [&fb_mtx, &fb_cv, &first_stages](
-                                     ClientGoalHandle::SharedPtr,
-                                     const std::shared_ptr<const RequestRoute::Feedback> fb) {
-    std::lock_guard<std::mutex> lock(fb_mtx);
-    first_stages.push_back(fb->stage);
-    fb_cv.notify_all();
-  };
-
   RequestRoute::Goal first_goal{};
   first_goal.seat.seat_id = "SEAT_FIRST";
-  auto first_goal_future = client->async_send_goal(first_goal, first_opts);
+  auto first_goal_future = client->async_send_goal(first_goal);
   ASSERT_EQ(first_goal_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
   auto first_handle = first_goal_future.get();
   ASSERT_NE(first_handle, nullptr);
 
-  blocking_polisher->WaitEntered();
-
-  {
-    std::unique_lock<std::mutex> lock(fb_mtx);
-    ASSERT_TRUE(fb_cv.wait_for(lock, std::chrono::seconds(3), [&first_stages]() { return first_stages.size() == 3U; }));
-    EXPECT_EQ(first_stages, (std::vector<std::uint8_t>{kStageCapture, kStageWrinkleDetect, kStageRouteCalc}));
-  }
+  blocking_cam->WaitEntered();
 
   RequestRoute::Goal second_goal{};
   second_goal.seat.seat_id = "SEAT_BUSY";
@@ -312,32 +301,50 @@ TEST(RequestRouteActionTest, RejectsCancelAndConcurrentGoalsOnRequestRouteAction
   ASSERT_EQ(second_goal_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
   EXPECT_EQ(second_goal_future.get(), nullptr);
 
+  const auto cancel_start = std::chrono::steady_clock::now();
   auto cancel_future = client->async_cancel_goal(first_handle);
   ASSERT_EQ(cancel_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
   const auto cancel_resp = cancel_future.get();
-  EXPECT_EQ(cancel_resp->return_code, action_msgs::srv::CancelGoal_Response::ERROR_REJECTED);
+  EXPECT_EQ(cancel_resp->return_code, action_msgs::srv::CancelGoal_Response::ERROR_NONE);
 
-  blocking_polisher->Release();
+  blocking_cam->Release();
 
   auto first_result_future = client->async_get_result(first_handle);
   ASSERT_EQ(first_result_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto cancel_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - cancel_start).count();
   const auto wrapped = first_result_future.get();
-  EXPECT_EQ(wrapped.code, rclcpp_action::ResultCode::SUCCEEDED);
-  EXPECT_EQ(wrapped.result->error_code, 0U);
+  EXPECT_LE(cancel_elapsed_ms, 1000);
+  EXPECT_EQ(wrapped.code, rclcpp_action::ResultCode::CANCELED);
+  EXPECT_EQ(wrapped.result->error_code, static_cast<std::uint8_t>(VisionAlarmCode::kCanceled));
   ASSERT_EQ(wrapped.result->routes.size(), 1U);
-  EXPECT_EQ(wrapped.result->routes[0].cell, "robot_1");
+  EXPECT_TRUE(ValidateWrinkleRouteJson(wrapped.result->routes[0].route_json).valid);
+  EXPECT_FALSE(server->RestartRequested());
+
+  RequestRoute::Goal followup_goal{};
+  followup_goal.seat.seat_id = "SEAT_AFTER_CANCEL";
+  auto followup_future = client->async_send_goal(followup_goal);
+  ASSERT_EQ(followup_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  auto followup_handle = followup_future.get();
+  ASSERT_NE(followup_handle, nullptr);
+  auto followup_result = client->async_get_result(followup_handle);
+  ASSERT_EQ(followup_result.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto followup_wrapped = followup_result.get();
+  EXPECT_EQ(followup_wrapped.code, rclcpp_action::ResultCode::SUCCEEDED);
+  EXPECT_EQ(followup_wrapped.result->error_code, 0U);
 }
 
 // test/p0-a/plan.md P0-A A9
-TEST(RequestRouteActionTest, EmitsStageFeedbackAndBlindSpotFallbackOnGpuFault) {
+TEST(RequestRouteActionTest,
+     EmitsStageFeedbackAndBlindSpotFallbackOnGpuFault) {
   auto cam = std::make_shared<FaultInjectionCamera>();
   auto seg = std::make_shared<FaultInjectionSegmenter>();
   auto polisher = std::make_shared<BlindSpotStubPolisher>();
   auto writer = std::make_shared<NullArtifactWriter>();
-  auto session = BuildVisionSessionWithDeps(VisionSessionCfg{4, 4, "/etc/plaif/lr110.yml", {}}, cam, seg, polisher, writer);
+  VisionSessionCfg session_cfg{4, 4, "/etc/plaif/lr110.yml", {}};
+  session_cfg.cell_names = {"robot_1"};
+  auto session = BuildVisionSessionWithDeps(session_cfg, cam, seg, polisher, writer);
 
-  auto server = std::make_shared<RequestRouteServer>(
-      session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", false, 10, 10, false});
+  auto server = std::make_shared<RequestRouteServer>(session, RequestRouteServerCfg{"/etc/plaif/pj_hyundai_steam", false, 10, 10, false, 1000, {"robot_1"}});
   auto client_node = std::make_shared<rclcpp::Node>("request_route_test_client_a9");
   auto client = rclcpp_action::create_client<RequestRoute>(client_node, kRequestRouteActionName);
   SpinHarness harness(server, client_node);
@@ -368,6 +375,7 @@ TEST(RequestRouteActionTest, EmitsStageFeedbackAndBlindSpotFallbackOnGpuFault) {
   EXPECT_EQ(wrapped.result->error_code, static_cast<std::uint8_t>(VisionAlarmCode::kGpuFaultFallback));
   ASSERT_EQ(wrapped.result->routes.size(), 1U);
   EXPECT_EQ(wrapped.result->routes[0].cell, "robot_1");
+  EXPECT_TRUE(ValidateWrinkleRouteJson(wrapped.result->routes[0].route_json).valid);
   EXPECT_NE(wrapped.result->routes[0].route_json.find("blind_spot_waypoints"), std::string::npos);
 
   {

@@ -1,0 +1,13 @@
+find_package(OpenCV REQUIRED COMPONENTS core imgcodecs imgproc)
+
+if(NOT OpenCV_FOUND)
+  message(FATAL_ERROR "OpenCV does not exist")
+else()
+  if("${OpenCV_VERSION}" VERSION_EQUAL "${OPENCV_REQUIRED_VERSION}")
+    message(STATUS "OpenCV version is ${OPENCV_REQUIRED_VERSION}, which is the expected version")
+  elseif("${OpenCV_VERSION}" VERSION_LESS "${OPENCV_REQUIRED_VERSION}")
+    message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} is too old. Version ${OPENCV_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "OpenCV version ${OpenCV_VERSION} is newer than the expected version ${OPENCV_REQUIRED_VERSION}")
+  endif()
+endif()

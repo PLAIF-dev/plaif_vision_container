@@ -1,13 +1,14 @@
 #pragma once
 
-#include <plaif_steam_msgs/action/request_route.hpp>
 #include <plaif_vision_container/steam-vision-composition.h>
 #include <plaif_vision_container/vision-container-ros2-export.h>
-#include <rclcpp/rclcpp.hpp>
 
 #include <cstdint>
 #include <memory>
+#include <plaif_steam_msgs/action/request_route.hpp>
+#include <rclcpp/rclcpp.hpp>
 #include <string>
+#include <vector>
 
 namespace plaif_vision_container {
 
@@ -19,6 +20,8 @@ struct RequestRouteServerCfg final {
   std::int64_t goal_accept_settle_ms{10};
   std::int64_t feedback_settle_ms{10};
   bool shutdown_on_gpu_fault{true};
+  std::int64_t cancel_deadline_ms{1000};
+  std::vector<std::string> cell_names{"robot_1", "robot_2"};
 };
 
 class RequestRouteServerImpl;

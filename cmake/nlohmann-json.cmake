@@ -1,0 +1,17 @@
+find_package(nlohmann_json REQUIRED)
+
+if(NOT nlohmann_json_FOUND)
+  message(FATAL_ERROR "nlohmann_json does not exist")
+else()
+  if("${nlohmann_json_VERSION}" VERSION_EQUAL "${NLOHMANN_JSON_REQUIRED_VERSION}")
+    message(STATUS "nlohmann_json version is ${NLOHMANN_JSON_REQUIRED_VERSION}, which is the expected version")
+  elseif("${nlohmann_json_VERSION}" VERSION_LESS "${NLOHMANN_JSON_REQUIRED_VERSION}")
+    message(FATAL_ERROR "nlohmann_json version ${nlohmann_json_VERSION} is too old. Version ${NLOHMANN_JSON_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "nlohmann_json version ${nlohmann_json_VERSION} is newer than the expected version ${NLOHMANN_JSON_REQUIRED_VERSION}")
+  endif()
+endif()
+
+if(NOT TARGET nlohmann_json::nlohmann_json)
+  message(FATAL_ERROR "nlohmann_json package does not provide nlohmann_json::nlohmann_json")
+endif()

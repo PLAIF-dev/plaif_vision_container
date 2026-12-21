@@ -28,6 +28,7 @@ struct SteamVisionConfig final {
   std::int64_t goal_accept_settle_ms{10};
   std::int64_t feedback_settle_ms{10};
   bool shutdown_on_gpu_fault{true};
+  std::int64_t cancel_deadline_ms{1000};
 };
 
 VISION_CONTAINER_EXPORT auto LoadRobotCellsFromConfigDir(const std::string& config_dir,
@@ -36,6 +37,11 @@ VISION_CONTAINER_EXPORT auto LoadRobotCellsFromConfigDir(const std::string& conf
 VISION_CONTAINER_EXPORT auto BuildSteamVisionSession(const SteamVisionConfig& cfg) -> std::shared_ptr<VisionSession>;
 
 VISION_CONTAINER_EXPORT auto BuildStubSteamVisionSession(const SteamVisionConfig& cfg) -> std::shared_ptr<VisionSession>;
+
+VISION_CONTAINER_EXPORT auto BuildDynamicPolishing(const std::vector<std::string>& cell_names) -> std::shared_ptr<IPolishing>;
+
+VISION_CONTAINER_EXPORT auto BuildDiskArtifactWriter(const std::string& output_dir,
+                                                     int retention_days = 180) -> std::shared_ptr<IArtifactWriter>;
 
 VISION_CONTAINER_EXPORT auto BuildVisionSessionWithDeps(const VisionSessionCfg& cfg,
                                                         std::shared_ptr<sw_zivid_camera::IZividCamera> camera,

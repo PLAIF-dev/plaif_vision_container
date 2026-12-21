@@ -4,15 +4,15 @@
 
 ## ROS 2 Action Interface (`camera/request_route`)
 
-- **Goal (`plaif_steam_msgs/msg/SeatInfo seat`)**: Triggers a single-flight capture/segmentation/polishing run (`seat_id`, `model`, `drive_type`, `side`, `material`). Concurrent goals while busy or after a latched GPU fault are rejected (`GoalResponse::REJECT`); cancel requests are rejected (`CancelResponse::REJECT`).
-- **Feedback (`uint8 stage`)**: Streamed at the start of each stage before the stage executes:
-  - `1` (`capture` / `촬영`): Zivid 2D/3D frame capture
-  - `2` (`segmentation` / `주름 검출`): Wrinkle mask segmentation (`sw_segmentation`)
-  - `3` (`polishing` / `경로 계산`): Waypoint & per-cell route computation (`IPolishing`, including blind-spot fallback on GPU fault)
-- **Result (`uint8 error_code`, `plaif_steam_msgs/msg/CellRoute[] routes`)**: Returns `error_code = 0` on normal completion with serialized per-cell `route_json` (omitting cells with empty waypoints).
+- **Goal (`plaif_steam_msgs/msg/SeatInfo seat`)**: Triggers a single-flight capture/segmentation/polishing run (`seat_id`, `model`, `drive_type`, `side`, `material`). Concurrent goals while busy or after a latched fault are rejected (`GoalResponse::REJECT`).
+- **Cancel**: Cooperative cancel requests are accepted (`CancelResponse::ACCEPT`) with a configurable `cancel_deadline_ms` (default `1000` ms). Completing cancel within the deadline resolves `CANCELED` (`VisionAlarmCode::kCanceled`) and returns to `Idle`; missing the deadline resolves `CANCELED` once and latches `FaultLatched` fail-closed.
+- **Feedback (`uint8 stage`)**: Streamed at the start of each stage before execution (`1` `capture`, `2` `segmentation`, `3` `polishing`).
+- **Result (`uint8 error_code`, `plaif_steam_msgs/msg/CellRoute[] routes`)**: Returns `error_code = 0` on normal completion with one WrinkleRouter v1 top-level 4-column phase JSON entry per robot cell (`units: m/rad`, `leftMove`, `rightMove`, `leftSteam`, `rightSteam`, `syncWait`, validated <= 4 MiB).
+- **Artifacts**: `DiskArtifactWriter` writes atomically (`tmp -> rename`) to `<CurrentLogDirectory()>/pictures/{seat_id}_overlay.jpeg` (180d retention auto-prune) and `{seat_id}_raw.png` (never auto-deleted), rejecting unsafe `seat_id` values.
 
 ## Docs
 
 - [Architecture](doc/ARCHITECTURE.md)
+- [Decision Log](doc/decisions.md)
 - [Open Items](doc/open-items.md)
 - [pj_hyundai_steam.repos Snippet](doc/pj_hyundai_steam.vision.repos)

@@ -30,6 +30,7 @@ enum class VisionAlarmCode : std::uint8_t {
   kGpuFaultFallback = 4,
   kPolishingFailed = 5,
   kArtifactWriteFailed = 6,
+  kCanceled = 7,
 };
 
 struct VisionSessionCfg final {
@@ -37,12 +38,14 @@ struct VisionSessionCfg final {
   int frame_height{2048};
   std::string settings_yml_path;
   sw_segmentation::SegParams seg_params{};
+  std::vector<std::string> cell_names{"robot_1", "robot_2"};
 };
 
 struct VisionRequestOutcome final {
   std::uint8_t error_code{0};
   std::vector<CellRoutePlan> routes;
   bool rejected_busy{false};
+  bool canceled{false};
   bool restart_container{false};
   std::string fault_location;
   std::string fault_detail;
@@ -65,6 +68,8 @@ class VISION_CONTAINER_EXPORT VisionSession final {
   auto operator=(VisionSession&&) -> VisionSession& = delete;
 
   auto State() const noexcept -> VisionSessionState;
+  auto Cancel() noexcept -> void;
+  auto ClearCancel() noexcept -> void;
   auto ExecuteGoal(const SeatSpec& seat,
                    IStageReporter& stage_reporter) -> VisionRequestOutcome;
 
