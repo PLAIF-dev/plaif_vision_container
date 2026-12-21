@@ -37,7 +37,7 @@ set_target_properties(vision-container-ros2 PROPERTIES
 )
 
 add_executable(plaif_vision_container_node
-  src/ros2/vision-container-main.cpp
+  src/ros2/main.cpp
 )
 target_compile_options(plaif_vision_container_node PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(plaif_vision_container_node PRIVATE
