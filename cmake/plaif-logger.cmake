@@ -1,4 +1,4 @@
-find_package(plaif_logger REQUIRED)
+find_package(plaif_logger REQUIRED PATHS /opt/ros2/plaif /opt/plaif)
 
 if(NOT plaif_logger_FOUND)
   message(FATAL_ERROR "plaif_logger does not exist")

@@ -3,18 +3,22 @@
 <package format="3">
   <name>plaif_vision_container</name>
   <version>0.1.0</version>
-  <description>31-line vision container integrating Zivid capture, wrinkle segmentation, and route planning</description>
+  <description>31-line single-process ROS 2 composable vision container integrating plaif_cuda, plaif_zivid, plaif_steam_segmentation, and plaif_steam_polishing</description>
   <maintainer email="cjlee@plaif.com">cjlee</maintainer>
   <license>Proprietary</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>nlohmann-json-dev</depend>
+  <depend>plaif_cuda</depend>
   <depend>plaif_logger</depend>
   <depend>plaif_steam_msgs</depend>
+  <depend>plaif_steam_polishing</depend>
+  <depend>plaif_steam_segmentation</depend>
+  <depend>plaif_zivid</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_action</depend>
-  <depend>sw_segmentation</depend>
-  <depend>sw_zivid_camera</depend>
+  <depend>rclcpp_components</depend>
   <depend>yaml-cpp</depend>
 
   <exec_depend>launch_ros</exec_depend>

@@ -1,0 +1,17 @@
+find_package(plaif_cuda CONFIG REQUIRED PATHS /opt/ros2/plaif /opt/plaif/plaif_cuda /opt/plaif)
+
+if(NOT plaif_cuda_FOUND)
+  message(FATAL_ERROR "plaif_cuda does not exist")
+else()
+  if("${plaif_cuda_VERSION}" VERSION_EQUAL "${PLAIF_CUDA_REQUIRED_VERSION}")
+    message(STATUS "plaif_cuda version is ${PLAIF_CUDA_REQUIRED_VERSION}, which is the expected version")
+  elseif("${plaif_cuda_VERSION}" VERSION_LESS "${PLAIF_CUDA_REQUIRED_VERSION}")
+    message(FATAL_ERROR "plaif_cuda version ${plaif_cuda_VERSION} is too old. Version ${PLAIF_CUDA_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "plaif_cuda version ${plaif_cuda_VERSION} is newer than the expected version ${PLAIF_CUDA_REQUIRED_VERSION}")
+  endif()
+endif()
+
+if(NOT TARGET plaif::plaif-cuda)
+  message(FATAL_ERROR "plaif_cuda package does not provide plaif::plaif-cuda")
+endif()

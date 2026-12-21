@@ -1,0 +1,17 @@
+find_package(plaif_steam_segmentation CONFIG REQUIRED PATHS /opt/ros2/plaif /opt/plaif/plaif_steam_segmentation /opt/plaif)
+
+if(NOT plaif_steam_segmentation_FOUND)
+  message(FATAL_ERROR "plaif_steam_segmentation does not exist")
+else()
+  if("${plaif_steam_segmentation_VERSION}" VERSION_EQUAL "${PLAIF_STEAM_SEGMENTATION_REQUIRED_VERSION}")
+    message(STATUS "plaif_steam_segmentation version is ${PLAIF_STEAM_SEGMENTATION_REQUIRED_VERSION}, which is the expected version")
+  elseif("${plaif_steam_segmentation_VERSION}" VERSION_LESS "${PLAIF_STEAM_SEGMENTATION_REQUIRED_VERSION}")
+    message(FATAL_ERROR "plaif_steam_segmentation version ${plaif_steam_segmentation_VERSION} is too old. Version ${PLAIF_STEAM_SEGMENTATION_REQUIRED_VERSION} is required.")
+  else()
+    message(WARNING "plaif_steam_segmentation version ${plaif_steam_segmentation_VERSION} is newer than the expected version ${PLAIF_STEAM_SEGMENTATION_REQUIRED_VERSION}")
+  endif()
+endif()
+
+if(NOT TARGET plaif::plaif-steam-segmentation)
+  message(FATAL_ERROR "plaif_steam_segmentation package does not provide plaif::plaif-steam-segmentation")
+endif()
