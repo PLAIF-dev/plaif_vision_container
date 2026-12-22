@@ -36,13 +36,13 @@
   - `1 pkg = 1 repo` 원칙을 따르되 `1 node = 1 pkg`는 아니다(`plaif_steam_core` 1패키지에 3노드).
   - 영훈님 초기 표(`12/08~09`)는 `plaif_camera`·`plaif_segmentation`·`plaif_polishing` 3개 패키지로 적었으나 `ENG-2152`(`12/10`)에서 비전 쪽 구성을 담당자 재량에 위임했다. 이에 따라 `ENG-2046`(`12/22`)에서 **단일 레포·1패키지(`plaif_vision_container`)**로 확정하고 `pj_hyundai_steam` `feat/vision_container`(`2c5143d`)에 등록했다(`U6`: `polishing` 최종 명칭만 미결).
 - **내부 ComposableNode 4종 구성** (`이창준` 확정 · 팀 문서 반영 대기 — `ENG-2046` `2026-12-22`, `12/22 데일리 스크럼`, `plaif_vision_container@9fbfbd3`):
-  - `plaif_camera`(촬영), `plaif_segmentation`(주름 검출), `plaif_polishing`(가칭, 로봇셀별 경로 계산)에 최상위 제어 노드 **`coordinator`(`plaif_vision_coordinator`)**를 둔 **4 ComposableNode** 구조로 확정했다.
+  - `camera_node`(촬영), `segmentation_node`(주름 검출), `polishing_node`(가칭, 로봇셀별 경로 계산)에 최상위 제어 노드 **`coordinator_node`**를 둔 **4 ComposableNode** 구조로 확정했다(영훈님 `*_node` 네이밍 규칙 및 `node/<노드명>/` 폴더 1:1 통일).
   - `coordinator`는 `controller`(`IVisionController` / `VisionControllerV1`)와 프로세스 내부 **`shm` 데이터 교환 매니저(`frame-manager/`)**를 소유한다.
   - `12/22 데일리 스크럼` 기준 컨테이너·기본 I/O·외부 오류 코드 전달·내부 주요 동작 구조는 확정됐으며, **카메라·추론·폴리싱 간 세부 하위 규약은 추후 변경 가능**하다(`U3`, `U5`; Notion `분배기 소프트웨어 구성도`는 아직 3노드 표기).
-- **로직·통신 분리 및 `core/` 1:1 격리** (`조영훈` 원칙 + `이창준` 상세 확정 — `ENG-2152`, `ENG-2046` `2026-12-22 17:17`, Notion `분배기 내부 인터페이스`):
-  - ROS 비의존 C++17 로직(`core/`)과 ROS 2 통신 층(`ros2/`)을 분리한다(`moru` 전환 시 통신 층만 교체 가능).
-  - `core/common/`을 제거하고 `core/<노드명>/`과 `ros2/<노드명>/`을 **1:1로 대응**시키며, 다른 노드 폴더(`camera/`, `segmentation/`, `polishing/`, `coordinator/`)끼리는 소스 공유와 `#include`를 두지 않는다.
-  - `ros2/`와 `core/`가 주고받는 인터페이스·DTO는 각 노드의 `core/<노드명>/interface/`에 정의한다(`IVisionEndpoint`, `IVisionController`, `ICameraClient`, `ISegmentationClient`, `IPolishingClient`).
+- **로직·통신 분리 및 `node/<노드명>/` 1:1 격리** (`조영훈` 원칙 + `이창준` 상세 확정 — `ENG-2152`, `ENG-2046` `2026-12-22 17:17`·`21:16`, Notion `분배기 내부 인터페이스`):
+  - 노드별 `node/<노드명>/`(`camera/`, `coordinator/`, `polishing/`, `segmentation/`) 아래에 ROS 비의존 C++17 로직(`core/`)과 ROS 2 통신 층(`ros2/`)을 분리한다(`moru` 전환 시 통신 층만 교체 가능).
+  - `core/common/`을 제거한 상태에서 노드별 `core/`와 `ros2/`를 1:1로 대응시키고, 노드 내부 include 루트(`node/<노드명>/core`, `node/<노드명>/ros2`)만 열어 다른 노드 간 소스 공유와 `#include`를 CMake 수준에서 차단한다.
+  - `ros2/`와 `core/`가 주고받는 인터페이스·DTO는 각 노드의 `node/<노드명>/core/interface/`에 정의한다(`IVisionEndpoint`, `IVisionController`, `ICameraClient`, `ISegmentationClient`, `IPolishingClient`).
   - `core/`에는 패키지 이름을 넣지 않으며 ROS 없이 단독 빌드·단위 테스트할 수 있어야 한다.
   - `ros2/`는 판단 로직 없이 ComposableNode 래퍼·ROS 2 엔드포인트·메시지 변환만 담당한다(`component_container_mt` 플러그인 `.so` 방식이므로 `app/` 불필요).
 - **노드 조립 · 소유권 · 스레드 · 수명 규약** (`조영훈` `ENG-2169` + `이창준` `ENG-2046` `2026-12-22 17:17`):
@@ -146,7 +146,7 @@
   - **개발 PC**: `pj_hyundai_steam/install/`(isolated)만 사용하고 `source install/setup.bash` + `ros2 launch`로 실행한다. 설정은 레포 `config/` 직접 읽기(`/etc` 미접촉).
   - **양산 PC**: `tools/steam-build.sh`(`steam-build`)만 사용(`colcon build` 직접 금지). `/opt/ros2/plaif/`(`--merge-install`, Release)에 설치하고 `-DPLAIF_STEAM_CONFIG_DIR=/etc/plaif/pj_hyundai_steam`을 전달하며 `systemd`(`plaif-steam.service`)로 기동한다. `config/`에는 기본값만 커밋한다.
 - **기동·리로드 로그** (`조영훈` 확정): 모든 프로세스는 기동 시 읽은 설정 폴더(`PLAIF_STEAM_CONFIG_DIR`)와 **솔루션 버전**을 로그에 출력한다(런타임 리로드 시에도 로그).
-- **CMake · RPATH** (`조영훈`·`이창준` 확정): `../../../lib` 수동 상대경로, `INSTALL_RPATH_USE_LINK_PATH`, `-Wl,--disable-new-dtags`(`DT_RPATH`)를 사용하지 않고, 설치 타겟에는 상대경로 `$ORIGIN`(`DT_RUNPATH`)만 사용한다.
+- **CMake · RPATH** (`조영훈`·`이창준` 확정): `../../../lib` 수동 상대경로, `INSTALL_RPATH_USE_LINK_PATH`, `-Wl,--disable-new-dtags`(`DT_RPATH`)를 사용하지 않고, 설치 타겟에는 상대경로 `$ORIGIN`(`DT_RUNPATH`)만 사용한다. 공용 헬퍼 `cmake/vision-container.cmake`와 노드별 `cmake/node/{camera,coordinator,polishing,segmentation}.cmake`로 구성하며, 각 노드는 `<node>-core`(`SHARED` `.so`, `-fvisibility=hidden` + export 헤더, ROS 비의존 강제)와 `<node>-ros2`(`SHARED` 컴포넌트 플러그인 `.so`, `rclcpp_components_register_nodes`)를 모두 `lib/`에 설치한다(구현 전 스켈레톤은 `INTERFACE` 타깃 유지, `-DPLAIF_VISION_BUILD_ROS2=OFF`로 ROS 없는 `core` 단독 빌드 지원).
 - **launch · 브랜치 · 버전 · 저장소 보안**:
   - 패키지별 `launch/plaif_vision_container.launch.py`는 자기 컨테이너만 띄우고 전체 기동은 `plaif_steam_bringup`이 맡는다.
   - `main`은 항상 빌드·동작하는 테스트 통과 코드만 유지하며 작업 브랜치(`feat/`, `dev/`), 현장 패치(`release`), 태그 고정 `.repos`로 버전을 관리한다. 라인 차이는 git이 아니라 `/etc` 설정에 둔다.
@@ -159,3 +159,7 @@
 - **`2026-12-22 17:25 KST`**: Notion·Slack·Jira·GitHub·Gmail 5개 소스 및 로컬 `pj_hyundai_steam` 전수 대조 완료.
   - **기존 기재 드리프트 수정**: (1) 삭제된 3개 SDK(`plaif_zivid`·`plaif_steam_segmentation`·`plaif_steam_polishing`) 표기 제거 → `plaif_cuda`·`plaif_logger`·`plaif_steam_msgs` 3종으로 정렬; (2) `coordinator` 미확정 → `ENG-2046` 4 ComposableNode + `core/common/` 제거·1:1 격리 + 비차단 `IVisionController` 반영; (3) 기동 로그에 솔루션 버전·리로드 로그 추가; (4) `overlay` `.jpeg` 제안 vs 32라인 실제 `.jpg` 충돌 명시.
   - **신규 증분 반영**: `12/17` Torch 직접 서빙·GPU 에러 시 측면 경로 유지+컨테이너 재기동 정책, `12/21` mock weight(`wrinkle_1216_best.pt`)·R&R, `ENG-2583`/`2575` 16-bit normal/SNR 정규화 계약, `sw_plaif_studio_be` PR #293 머지, `pj_wrinkle_demo` SILS 34/34 검증 기준, Zivid 2+ LR110 2.5GbE & 분배기 PC 사양(허브 B안), 통합 GUI 분배기 PC `systemd` 공존, `12/22` 4스테이션 3안 변동, `PLAIF-dev/plaif_vision_container` public 설정 경고.
+- **`2026-12-22 21:16 KST`**: 디렉터리 레이아웃 및 include 루트 확정 반영.
+  - **레이아웃·격리 갱신**: 최상위 `core/<node>/` + `ros2/<node>/` 배치를 노드별 `node/<node>/{core,ros2}`(`camera`, `coordinator`, `polishing`, `segmentation`)로 전환하고, 노드 내부 include 루트(`node/<node>/core`, `node/<node>/ros2`)만 열어 다른 노드 간 `#include`를 CMake 수준에서 차단하는 규칙을 `README.md`, `doc/ARCHITECTURE.md`, `doc/decisions.md`, `doc/open-items.md`에 반영.
+- **`2026-12-22 21:25 KST`**: 노드별 CMake 모듈 및 `.so`(`SHARED`) 타깃 구조 확정 반영.
+  - **CMake 분할**: 빈 템플릿 `cmake/vision-container-{core,ros2}.cmake`를 제거하고 공용 헬퍼 `cmake/vision-container.cmake` + 노드별 `cmake/node/{camera,coordinator,polishing,segmentation}.cmake`로 재구성(`plaif::<node>-core`·`plaif::<node>-ros2` 모두 `SHARED` `.so`, `lib/` 설치 + `$ORIGIN` RPATH, `PLAIF_VISION_BUILD_ROS2=OFF` ROS 비의존 빌드 지원).

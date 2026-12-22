@@ -4,16 +4,16 @@
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 
-#include "coordinator/interface/vision-controller.h"
-#include "coordinator/interface/vision-endpoint.h"
+#include "interface/vision-controller.h"
+#include "interface/vision-endpoint.h"
 
 namespace vision::ros2 {
 
 class VisionEndpointRos2 final : public IVisionEndpoint {
  public:
-  VisionEndpointRos2(rclcpp::Node& node,
-                     std::string config_dir,
-                     std::unique_ptr<IVisionController> controller);
+  VisionEndpointRos2(rclcpp::Node&                      node,
+                     std::string                        cfg_dir,
+                     std::unique_ptr<IVisionController> ctrl);
   ~VisionEndpointRos2() override;
 
   VisionEndpointRos2(const VisionEndpointRos2&) = delete;
@@ -25,7 +25,7 @@ class VisionEndpointRos2 final : public IVisionEndpoint {
   auto               Stop() -> void override;
 
  private:
-  std::unique_ptr<IVisionController> controller_;
+  std::unique_ptr<IVisionController> ctrl_;
 };
 
 }

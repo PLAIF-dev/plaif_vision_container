@@ -2,10 +2,10 @@
 
 #include <memory>
 
-#include "coordinator/interface/camera-client.h"
-#include "coordinator/interface/polishing-client.h"
-#include "coordinator/interface/segmentation-client.h"
-#include "coordinator/interface/vision-controller.h"
+#include "interface/camera-client.h"
+#include "interface/polishing-client.h"
+#include "interface/segmentation-client.h"
+#include "interface/vision-controller.h"
 
 namespace vision {
 
@@ -39,4 +39,4 @@ class VisionControllerV1 final : public IVisionController {
   std::shared_ptr<IPolishingClient>    polish_client_;
 };
 
-} // namespace vision
+}

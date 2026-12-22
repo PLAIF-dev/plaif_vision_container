@@ -10,4 +10,4 @@ class IVisionEndpoint {
   virtual auto               Stop() -> void = 0;
 };
 
-} // namespace vision
+}

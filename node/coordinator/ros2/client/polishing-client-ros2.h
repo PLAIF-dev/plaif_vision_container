@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "coordinator/interface/polishing-client.h"
+#include "interface/polishing-client.h"
 
 namespace rclcpp {
 class CallbackGroup;
@@ -13,8 +13,8 @@ namespace vision::ros2 {
 
 class PolishingClientRos2 final : public IPolishingClient {
  public:
-  PolishingClientRos2(rclcpp::Node& node,
-                      std::shared_ptr<rclcpp::CallbackGroup> callback_group);
+  PolishingClientRos2(rclcpp::Node&                          node,
+                      std::shared_ptr<rclcpp::CallbackGroup> cb_group);
   ~PolishingClientRos2() override;
 
   auto StarttPolishing(SeatInfo           seat,

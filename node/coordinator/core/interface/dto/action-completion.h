@@ -16,7 +16,7 @@ enum class ClientActionStatus : std::uint8_t {
 
 template <typename Result>
 struct ActionCompletion final {
-  ClientActionStatus status{ClientActionStatus::kTransportError};
+  ClientActionStatus    status{ClientActionStatus::kTransportError};
   std::optional<Result> result;
 };
 

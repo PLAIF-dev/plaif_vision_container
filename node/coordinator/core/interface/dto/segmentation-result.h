@@ -4,13 +4,11 @@
 
 namespace vision {
 
-struct MaskHandle final {
-  // yet stub...
-};
+struct MaskHandle final {};
 
 struct SegmentationResult final {
   std::uint8_t err_code{0};
-  MaskHandle mask;
+  MaskHandle   mask;
 };
 
-} // namespace vision
+}

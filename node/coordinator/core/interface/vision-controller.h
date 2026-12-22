@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "coordinator/interface/dto/seat-info.h"
+#include "interface/dto/seat-info.h"
 
 namespace vision {
 
@@ -54,4 +54,4 @@ class IVisionController {
   virtual auto CancelGoal(GoalId goal_id) -> bool = 0;
 };
 
-} // namespace vision
+}

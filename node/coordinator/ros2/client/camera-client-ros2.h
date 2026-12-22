@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "coordinator/interface/camera-client.h"
+#include "interface/camera-client.h"
 
 namespace rclcpp {
 class CallbackGroup;
@@ -13,8 +13,8 @@ namespace vision::ros2 {
 
 class CameraClientRos2 final : public ICameraClient {
  public:
-  CameraClientRos2(rclcpp::Node& node,
-                   std::shared_ptr<rclcpp::CallbackGroup> callback_group);
+  CameraClientRos2(rclcpp::Node&                          node,
+                   std::shared_ptr<rclcpp::CallbackGroup> cb_group);
   ~CameraClientRos2() override;
 
   auto StartCapture(FeedbackCallback   on_feedback,

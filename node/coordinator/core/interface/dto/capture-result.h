@@ -4,13 +4,11 @@
 
 namespace vision {
 
-struct CaptureHandle final {
-  // yet stub...
-};
+struct CaptureHandle final {};
 
 struct CaptureResult final {
-  std::uint8_t err_code{0};
+  std::uint8_t  err_code{0};
   CaptureHandle capture_handle;
 };
 
-} // namespace vision
+}

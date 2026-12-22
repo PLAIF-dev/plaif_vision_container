@@ -4,7 +4,7 @@
 
 - `U1` **[미결]**: 컨테이너 `err_code` 값 목록 확정 및 `config/common/alarm_codes.yaml` 매핑 (`RequestRoute.action` §6-가; 현재 비-0 전부 `2604` 일괄 매핑, `12/22` 스크럼은 전달 구조만 확정).
 - `U2` **[미결 · 원문 충돌]**: overlay 이미지 및 원본 `.png` 저장 경로·파일명·확장자 규칙 확정 (`RequestRoute.action` §6-나, `ENG-2172`). `RequestRoute.action` 제안은 `.jpeg`(`/plaif/logs/YY.MM/yymmdd/pictures/{seat_id}_overlay.jpeg`)이나 실제 32라인 운영(`4. 주름 검출과 모델`, `3. MAN GUI 화면`, `man_gui@a7d8ad0`)은 `.jpg`(90° CCW 회전) + `/plaif/logs/learning_image/{normal,snr,yml}/<seat_id>_*.png` 사용(`plaif_steam_core@808309d` `GuiAdapterNode`는 현재 빈 스텁).
-- `U3` **[미결 · 변경 가능]**: 컨테이너 내부 composable 노드(`plaif_camera`, `plaif_segmentation`, `plaif_polishing`, `coordinator`) 간 세부 인터페이스 확정 (`12/22 데일리 스크럼`: 주요 동작 구조 확정, 하위 규약 변경 가능; `core/coordinator/interface/*.h` 1차 골격 진행 중).
+- `U3` **[미결 · 변경 가능]**: 컨테이너 내부 composable 노드(`camera_node`, `segmentation_node`, `polishing_node`, `coordinator_node`) 간 세부 인터페이스 확정 (`12/22 데일리 스크럼`: 주요 동작 구조 확정, 하위 규약 변경 가능; `node/coordinator/core/interface/*.h` 1차 골격 진행 중).
 - `U4` **[진행 중]**: 동적 경로 플래너 실기 백엔드 연동 및 C++ 포팅 (`ENG-2451`, `ENG-2430`, `ENG-2496`). 최승준 `pj_wrinkle_demo@bf2ff6a` SILS 34/34 `<= 27s` 통과 및 `12/27` 실기 검증 예정(rev4 툴 STL·테스트베드 `T_base` 재확인 대기), 창준 C++ 포팅 `12/28~01/08`.
 - `U5` **[창준 확정 · 팀 문서 반영 대기]**: 제어부(`coordinator`) 별도 `ComposableNode` 분리 여부 — `ENG-2046` (`2026-12-22`)에서 `coordinator`가 `controller` + `shm` 매니저(`frame-manager/`)를 소유하는 4-ComposableNode 구조로 창준 확정. Notion `분배기 소프트웨어 구성도`는 아직 3노드 표기.
 - `U6` **[부분 해결]**: `plaif_vision_container` 단일 레포·1패키지 유지는 `ENG-2046` (`2026-12-22`) + `pj_hyundai_steam@feat/vision_container` (`2c5143d`)로 창준 확정(`main` 머지 전). `polishing`(가칭) 최종 명칭만 미결.

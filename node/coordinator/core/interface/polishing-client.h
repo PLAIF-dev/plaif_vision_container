@@ -2,11 +2,11 @@
 
 #include <functional>
 
-#include "coordinator/interface/dto/action-completion.h"
-#include "coordinator/interface/dto/capture-result.h"
-#include "coordinator/interface/dto/polishing-result.h"
-#include "coordinator/interface/dto/seat-info.h"
-#include "coordinator/interface/dto/segmentation-result.h"
+#include "interface/dto/action-completion.h"
+#include "interface/dto/capture-result.h"
+#include "interface/dto/polishing-result.h"
+#include "interface/dto/seat-info.h"
+#include "interface/dto/segmentation-result.h"
 
 namespace vision {
 
@@ -28,4 +28,4 @@ class IPolishingClient {
   virtual auto Cancel() -> void = 0;
 };
 
-} // namespace vision
+}

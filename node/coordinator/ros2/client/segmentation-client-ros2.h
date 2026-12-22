@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "coordinator/interface/segmentation-client.h"
+#include "interface/segmentation-client.h"
 
 namespace rclcpp {
 class CallbackGroup;
@@ -13,8 +13,8 @@ namespace vision::ros2 {
 
 class SegmentationClientRos2 final : public ISegmentationClient {
  public:
-  SegmentationClientRos2(rclcpp::Node& node,
-                         std::shared_ptr<rclcpp::CallbackGroup> callback_group);
+  SegmentationClientRos2(rclcpp::Node&                          node,
+                         std::shared_ptr<rclcpp::CallbackGroup> cb_group);
   ~SegmentationClientRos2() override;
 
   auto StartSegmentation(CaptureHandle      capture,
