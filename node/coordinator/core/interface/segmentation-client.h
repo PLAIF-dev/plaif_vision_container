@@ -2,26 +2,19 @@
 
 #include <functional>
 
-#include "interface/dto/action-completion.h"
-#include "interface/dto/capture-result.h"
-#include "interface/dto/segmentation-result.h"
+#include "interface/dto/client-response.h"
+#include "interface/dto/segmentation.h"
 
 namespace vision {
 
-struct SegmentationFeedback;
-
 class ISegmentationClient {
  public:
-  using FeedbackCallback = std::function<void(const SegmentationFeedback&)>;
-  using CompletionCallback = std::function<void(ActionCompletion<SegmentationResult>)>;
+  using ResponseCallback = std::function<void(ClientResponse<SegmentationResponse>)>;
 
   virtual ~ISegmentationClient() = default;
 
-  virtual auto StartSegmentation(CaptureHandle      capture,
-                                 FeedbackCallback   on_feedback,
-                                 CompletionCallback on_complete) -> bool = 0;
-
-  virtual auto Cancel() -> void = 0;
+  virtual auto RequestSegmentation(const SegmentationRequest& req,
+                                   ResponseCallback           on_resp) -> bool = 0;
 };
 
 }

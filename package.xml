@@ -9,6 +9,7 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>libspdlog-dev</depend>
   <depend>nlohmann-json-dev</depend>
   <depend>plaif_cuda</depend>
   <depend>plaif_logger</depend>
@@ -19,6 +20,8 @@
   <depend>yaml-cpp</depend>
 
   <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>libgtest-dev</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

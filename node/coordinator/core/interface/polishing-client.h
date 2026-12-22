@@ -2,30 +2,19 @@
 
 #include <functional>
 
-#include "interface/dto/action-completion.h"
-#include "interface/dto/capture-result.h"
-#include "interface/dto/polishing-result.h"
-#include "interface/dto/seat-info.h"
-#include "interface/dto/segmentation-result.h"
+#include "interface/dto/client-response.h"
+#include "interface/dto/polishing.h"
 
 namespace vision {
 
-struct PolishingFeedback;
-
 class IPolishingClient {
  public:
-  using FeedbackCallback = std::function<void(const PolishingFeedback&)>;
-  using CompletionCallback = std::function<void(ActionCompletion<PolishingResult>)>;
+  using ResponseCallback = std::function<void(ClientResponse<PolishingResponse>)>;
 
   virtual ~IPolishingClient() = default;
 
-  virtual auto StarttPolishing(SeatInfo           seat,
-                               CaptureHandle      capture,
-                               MaskHandle         mask,
-                               FeedbackCallback   on_feedback,
-                               CompletionCallback on_complete) -> bool = 0;
-
-  virtual auto Cancel() -> void = 0;
+  virtual auto RequestPolishing(const PolishingRequest& req,
+                                ResponseCallback        on_resp) -> bool = 0;
 };
 
 }

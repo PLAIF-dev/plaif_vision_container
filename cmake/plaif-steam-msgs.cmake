@@ -14,7 +14,7 @@ if(NOT TARGET rclcpp_components::component)
   message(FATAL_ERROR "rclcpp_components package does not provide rclcpp_components::component")
 endif()
 
-find_package(plaif_steam_msgs REQUIRED PATHS /opt/ros2/plaif /opt/plaif)
+find_package(plaif_steam_msgs REQUIRED)
 
 if(NOT plaif_steam_msgs_FOUND)
   message(FATAL_ERROR "plaif_steam_msgs does not exist")

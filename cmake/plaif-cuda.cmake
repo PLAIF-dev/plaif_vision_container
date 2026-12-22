@@ -1,4 +1,4 @@
-find_package(plaif_cuda CONFIG REQUIRED PATHS /opt/ros2/plaif /opt/plaif/plaif_cuda /opt/plaif)
+find_package(plaif_cuda CONFIG REQUIRED)
 
 if(NOT plaif_cuda_FOUND)
   message(FATAL_ERROR "plaif_cuda does not exist")

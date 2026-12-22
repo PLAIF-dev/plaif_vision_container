@@ -30,8 +30,8 @@
 
 ## 2. 컨테이너 · 프로세스 · 노드 · 디렉터리 아키텍처
 
-- **단일 프로세스 원칙** (`조영훈` 확정 — `ENG-2025`, `ENG-2026`, Notion `분배기 소프트웨어 구성도`):
-  - 프로세스 1개(`plaif_vision_container`, `ComposableNodeContainer`, `rclcpp_components/component_container_mt`)에 비전 노드를 올려 **이미지 데이터가 프로세스 밖으로 나가지 않게** 구성한다.
+- **단일 프로세스 원칙** (`조영훈` 확정 + `이창준` 진입점 확정 — `ENG-2025`, `ENG-2026`, `ENG-2046`, Notion `분배기 소프트웨어 구성도`):
+  - 단일 프로세스 실행파일(`vision_container_node`, `app/main.cpp` 수동 컴포지션, `MultiThreadedExecutor` + `use_intra_process_comms(true)`)에 비전 노드 4개를 올려 **이미지 데이터가 프로세스 밖으로 나가지 않게** 구성하고, `main`에서 `plaif::logger::Configure("vision")` 및 버전·`PLAIF_STEAM_CONFIG_DIR` 기동 로그를 프로세스당 1회 출력한다.
 - **패키지·레포 단위** (`조영훈` 위임 → `이창준` 확정 — `ENG-2025`, `ENG-2152`, `ENG-2046` `2026-12-22`):
   - `1 pkg = 1 repo` 원칙을 따르되 `1 node = 1 pkg`는 아니다(`plaif_steam_core` 1패키지에 3노드).
   - 영훈님 초기 표(`12/08~09`)는 `plaif_camera`·`plaif_segmentation`·`plaif_polishing` 3개 패키지로 적었으나 `ENG-2152`(`12/10`)에서 비전 쪽 구성을 담당자 재량에 위임했다. 이에 따라 `ENG-2046`(`12/22`)에서 **단일 레포·1패키지(`plaif_vision_container`)**로 확정하고 `pj_hyundai_steam` `feat/vision_container`(`2c5143d`)에 등록했다(`U6`: `polishing` 최종 명칭만 미결).
@@ -42,12 +42,12 @@
 - **로직·통신 분리 및 `node/<노드명>/` 1:1 격리** (`조영훈` 원칙 + `이창준` 상세 확정 — `ENG-2152`, `ENG-2046` `2026-12-22 17:17`·`21:16`, Notion `분배기 내부 인터페이스`):
   - 노드별 `node/<노드명>/`(`camera/`, `coordinator/`, `polishing/`, `segmentation/`) 아래에 ROS 비의존 C++17 로직(`core/`)과 ROS 2 통신 층(`ros2/`)을 분리한다(`moru` 전환 시 통신 층만 교체 가능).
   - `core/common/`을 제거한 상태에서 노드별 `core/`와 `ros2/`를 1:1로 대응시키고, 노드 내부 include 루트(`node/<노드명>/core`, `node/<노드명>/ros2`)만 열어 다른 노드 간 소스 공유와 `#include`를 CMake 수준에서 차단한다.
-  - `ros2/`와 `core/`가 주고받는 인터페이스·DTO는 각 노드의 `node/<노드명>/core/interface/`에 정의한다(`IVisionEndpoint`, `IVisionController`, `ICameraClient`, `ISegmentationClient`, `IPolishingClient`).
-  - `core/`에는 패키지 이름을 넣지 않으며 ROS 없이 단독 빌드·단위 테스트할 수 있어야 한다.
-  - `ros2/`는 판단 로직 없이 ComposableNode 래퍼·ROS 2 엔드포인트·메시지 변환만 담당한다(`component_container_mt` 플러그인 `.so` 방식이므로 `app/` 불필요).
-- **노드 조립 · 소유권 · 스레드 · 수명 규약** (`조영훈` `ENG-2169` + `이창준` `ENG-2046` `2026-12-22 17:17`):
-  - `VisionEndpointRos2`가 `IVisionController`를 소유하며, 소멸은 로직 먼저·통신 link 나중 순서를 따른다.
-  - `IVisionController`는 비차단 원자적 호출(`TryAcceptGoal`, `StartGoal`, `CancelGoal`)을 사용한다.
+  - `ros2/`와 `core/`가 주고받는 인터페이스·DTO는 각 노드의 `node/<노드명>/core/interface/`에 정의한다(`IVisionEndpoint`, `IVisionController`, `ICameraClient`, `ISegmentationClient`, `IPolishingClient`). 내부 클라이언트 3종은 Action 전용 요소(`Feedback`/`Cancel`/`ActionCompletion`)를 두지 않고 비동기 콜백 Req/Resp(`RequestCapture`/`RequestSegmentation`/`RequestPolishing`, `ClientResponse<*Response>`)로 통일하며, `CaptureRequest`/`SegmentationRequest`에도 `seat_id`를 전달하고 `PolishingResponse`에 `routes`를 포함한다.
+  - `core/`에는 패키지 이름 및 `PLAIF_STEAM_CONFIG_DIR` 매크로를 넣지 않으며 ROS 없이 단독 빌드·단위 테스트할 수 있어야 한다.
+  - `ros2/`는 판단 로직 없이 ROS 2 노드 래퍼·엔드포인트·메시지 변환만 담당하고, 프로세스 진입점(`app/main.cpp`)이 로거 초기화·기동 로그·4노드 수동 등록 및 역순 소멸을 담당한다.
+- **노드 조립 · 소유권 · 스레드 · 수명 규약** (`이창준` `ENG-2046` `2026-12-22`):
+  - `VisionEndpointRos2`가 `IVisionController`를 소유하며, 소멸은 로직 먼저·통신 link 나중 순서를 따른다 *(참고: 영훈님 `ENG-2169`의 `link` 비의존 형제 소유 패턴과는 의도적 차이 유지)*.
+  - `IVisionController`는 비차단 원자적 호출(`TryAcceptGoal`, `StartGoal`, `CancelGoal`)을 사용하며 `ActionResult`는 `kSucceeded`/`kCanceled`만 허용해 실패 시 `succeed` + 비-0 `error_code` 계약을 타입 수준에서 강제한다.
   - 콜백 그룹은 `Reentrant` 1개를 쓰고, 콜백은 값을 넘기고 바로 `return`한다(콜백 내 응답 대기 금지). ROS timer와 `lifecycle node`는 사용하지 않는다(장애 시 컨테이너 respawn). 명령 중복 수신 시 상태 변화 없음.
 
 ---
@@ -60,18 +60,18 @@
 - **메시지 구조**:
   - **Goal**: `SeatInfo seat` (`string seat_id`, `uint8 model`, `uint8 drive_type`, `uint8 side`, `uint8 material`) — 번호 매핑은 공용 `config/common/seat_spec_codes.yaml` 기준(기존 번호 변경 금지, 추가만 허용).
   - **Feedback**: `uint8 stage` (`1` 촬영 / `2` 주름 검출 / `3` 경로 계산) — 각 단계를 시작할 때 1회 발행(분배기 구간별 tact 로깅용).
-  - **Result**: `uint8 err_code` (`0` 정상, 비-0은 컨테이너 정의), `CellRoute[] routes` (`string cell` = `cells.yaml` 이름 `robot_1`/`robot_2`, `string route_json`).
+  - **Result**: `uint8 error_code` (`0` 정상, 비-0은 컨테이너 정의; C++ 내부 DTO에서는 `err_code`로 매핑), `CellRoute[] routes` (`string cell` = `cells.yaml` 이름 `robot_1`/`robot_2`, `string route_json`).
 - **동작 계약 (`조영훈` 확정, `plaif_steam_core@808309d` 코드 검증 완료)**:
   1. `goal` 수신 시 즉시 수락 여부를 응답하며, **처리 중에 온 `goal`은 거절**한다(`2602`).
   2. `routes`에는 **로봇셀마다 하나씩** 넣는다(`robot_1`, `robot_2`). 왼팔·오른팔 작업영역 분할은 컨테이너 내부 책임.
-  3. **실패(`err_code != 0`)해도 생성된 경로**(예: 측면 티칭 경로)가 있으면 `routes`에 싣는다. 분배기는 `2604` NG를 기록하되 해당 경로를 보관해 로봇셀에 전달한다.
-  4. **실패는 `succeed` + 비-0 `err_code`**로 끝낸다. `plaif_steam_core`가 `SUCCEEDED`와 `ABORTED`를 모두 `OnRouteResult`로 전달하므로 `abort` 사용 시에도 반드시 비-0 `err_code`를 채워야 한다(`0`이면 `2605` 발생).
+  3. **실패(`error_code != 0`)해도 생성된 경로**(예: 측면 티칭 경로)가 있으면 `routes`에 싣는다. 분배기는 `2604` NG를 기록하되 해당 경로를 보관해 로봇셀에 전달한다.
+  4. **실패는 `succeed` + 비-0 `error_code`**로 끝낸다. `plaif_steam_core`가 `SUCCEEDED`와 `ABORTED`를 모두 `OnRouteResult`로 전달하므로 `abort` 사용 시에도 반드시 비-0 `error_code`를 채워야 한다(`0`이면 `2605` 발생; 컨테이너 `ActionResult`는 `kSucceeded`/`kCanceled`만 허용해 오판을 원천 차단).
   5. **`cancel` 요청을 수락**하고 작업을 중단해 `canceled`로 종료한다(이미 완료된 뒤라면 결과 반환 허용). `CameraCell`은 `vision.result_timeout_ms`(기본 `60000 ms`, `params/core_control.yaml` 런타임 리로드·다음 시트 적용) 초과 시 `async_cancel_goal`을 호출하며(`2603`), `canceled` 또는 `result` 응답이 와야 `DONE`으로 전이한다(무응답 별도 처리 없음).
-  6. `err_code == 0`인데 일부 로봇셀 경로만 빠진 경우 카메라셀에서는 알람을 올리지 않고 해당 시트가 그 로봇셀에 도착했을 때 `2802`를 올린다.
+  6. `error_code == 0`인데 일부 로봇셀 경로만 빠진 경우 카메라셀에서는 알람을 올리지 않고 해당 시트가 그 로봇셀에 도착했을 때 `2802`를 올린다.
   7. `RUNNING` 중 바이패스(`seat_left`)가 발생해도 완료된 경로가 있으면 분배기가 보관해 로봇셀에서 사용한다.
   8. 경로(`route_json`)는 파일로 저장하지 않고 Action result로만 전달하며, overlay 이미지는 result에 싣지 않고 **파일 쓰기 완료 후** Action 완료를 알린다.
 - **분배기 알람 매핑 (`config/common/alarm_codes.yaml`)**:
-  - `2601` 연결 없음(`action_server_is_ready()` false) / `2602` 요청 거절 / `2603` 시간 초과(취소됨) / `2604` `err_code != 0` *(현재 비-0 전부 `2604` 일괄 매핑, 세분화 `U1`)* / `2605` `err_code == 0`인데 `routes` 비어 있음.
+  - `2601` 연결 없음(`action_server_is_ready()` false) / `2602` 요청 거절 / `2603` 시간 초과(취소됨) / `2604` `error_code != 0` *(현재 비-0 전부 `2604` 일괄 매핑, 세분화 `U1`)* / `2605` `error_code == 0`인데 `routes` 비어 있음.
   - 로봇셀 측 연관 알람: `2802` 경로 없음 / `2803` 셀 작업 불가(`route_json` JSON 파싱 실패 등 `StartJob` 거절).
 - **GPU 장애 처리·복구 정책 (`이창준` 확정 — `12/17 데일리 스크럼`)**:
   - 단일 비전 프로세스 내 GPU 작업(카메라·세그멘테이션·폴리싱) 중 GPU 에러가 발생하면 ① 에러 메시지·코드를 반환하고, ② 필수 **측면 다림질(사각지대 티칭) 경로는 계속 출력**(`routes` 적재)한 뒤, ③ **비전 컨테이너 전체를 재기동(respawn)**하고 해당 시트는 통과시킨다(분배기는 `2604` NG + 측면 경로 전달).
@@ -141,12 +141,12 @@
 - **외부 사내 의존성 3종 확정** (`이창준` 확정 — `ENG-2046`, `plaif_vision_container@6a1e944`, `pj_hyundai_steam@feat/vision_container:c219871`):
   - 내부 사내 외부 의존성은 **`plaif_cuda` (`dev`, 0.4.0)**, **`plaif_logger` (`hyundai-wrinkle`)**, **`plaif_steam_msgs` (`main`)** 3종으로 정리한다.
   - 기존 초안의 별도 SDK 3종(`plaif_zivid`, `plaif_steam_segmentation`, `plaif_steam_polishing`)은 GitHub 미생성 상태로 CMake·`package.xml`·`.repos`에서 제거했다.
-  - *(잔여 정렬 `U10`)* `pj_hyundai_steam` `feat/vision_container`는 `main` 미머지 상태이며, `tools/steam-install-deps.sh`에 `ros-jazzy-rclcpp-components`·CUDA 의존성 반영 및 `plaif_steam_bringup` (`line_31`) launch 편입, `sw_cuda` vs `plaif_cuda` 네이밍 정리가 남아 있다.
+  - *(잔여 정렬 `U10`)* `pj_hyundai_steam` `feat/vision_container`에 `tools/steam-install-deps.sh`(`ros-jazzy-rclcpp-components`·`libgtest-dev`·CUDA 체크) 및 `README.md` 의존성 표를 반영했다(`main` 머지, `plaif_steam_bringup` (`line_31`) launch 편입, `sw_cuda` vs `plaif_cuda` 네이밍 정리 잔여).
 - **개발 PC vs 양산 PC 분리** (`조영훈` 확정):
-  - **개발 PC**: `pj_hyundai_steam/install/`(isolated)만 사용하고 `source install/setup.bash` + `ros2 launch`로 실행한다. 설정은 레포 `config/` 직접 읽기(`/etc` 미접촉).
+  - **개발 PC**: `pj_hyundai_steam/install/`(isolated)만 사용하고 `source install/setup.bash` + `ros2 launch`로 실행한다. `PLAIF_STEAM_CONFIG_DIR` 미지정 시 자동으로 레포 `config/`(`../../config`)를 읽는다(`/etc` 미접촉).
   - **양산 PC**: `tools/steam-build.sh`(`steam-build`)만 사용(`colcon build` 직접 금지). `/opt/ros2/plaif/`(`--merge-install`, Release)에 설치하고 `-DPLAIF_STEAM_CONFIG_DIR=/etc/plaif/pj_hyundai_steam`을 전달하며 `systemd`(`plaif-steam.service`)로 기동한다. `config/`에는 기본값만 커밋한다.
-- **기동·리로드 로그** (`조영훈` 확정): 모든 프로세스는 기동 시 읽은 설정 폴더(`PLAIF_STEAM_CONFIG_DIR`)와 **솔루션 버전**을 로그에 출력한다(런타임 리로드 시에도 로그).
-- **CMake · RPATH** (`조영훈`·`이창준` 확정): `../../../lib` 수동 상대경로, `INSTALL_RPATH_USE_LINK_PATH`, `-Wl,--disable-new-dtags`(`DT_RPATH`)를 사용하지 않고, 설치 타겟에는 상대경로 `$ORIGIN`(`DT_RUNPATH`)만 사용한다. 공용 헬퍼 `cmake/vision-container.cmake`와 노드별 `cmake/node/{camera,coordinator,polishing,segmentation}.cmake`로 구성하며, 각 노드는 `<node>-core`(`SHARED` `.so`, `-fvisibility=hidden` + export 헤더, ROS 비의존 강제)와 `<node>-ros2`(`SHARED` 컴포넌트 플러그인 `.so`, `rclcpp_components_register_nodes`)를 모두 `lib/`에 설치한다(구현 전 스켈레톤은 `INTERFACE` 타깃 유지, `-DPLAIF_VISION_BUILD_ROS2=OFF`로 ROS 없는 `core` 단독 빌드 지원).
+- **기동·리로드 로그** (`조영훈` 확정): 모든 프로세스는 기동 시 읽은 설정 폴더(`PLAIF_STEAM_CONFIG_DIR`)와 **솔루션 버전**을 로그에 출력한다(런타임 리로드 시에도 로그). `plaif_vision_container`는 `app/main.cpp`(`vision_container_node`)에서 `plaif::logger::Configure("vision")` 후 1회 출력한다.
+- **CMake · 라이브러리** (`조영훈`·`이창준` 확정): `cmake_minimum_required(VERSION 3.20)`, `CMAKE_INSTALL_PREFIX` 강제 및 `find_package(... PATHS /opt/...)` 하드코딩을 제거한다. 공용 헬퍼 `cmake/vision-container.cmake`와 노드별 `cmake/node/{camera,coordinator,polishing,segmentation}.cmake`로 구성하며, 각 노드의 `<node>-core`(`STATIC`, PIC, ROS 비의존 강제, `PLAIF_STEAM_CONFIG_DIR` 미주입)와 `<node>-ros2`(`STATIC`, PIC)를 단일 실행파일 `vision_container_node`(`lib/${PROJECT_NAME}`)에 정적 링크해 헤더 온리 `plaif_logger`의 단일 `GlobalSettings`를 보장한다(구현 전 스켈레톤은 `INTERFACE` 타깃 유지, `GTest`는 `BUILD_TESTING` 조건부, `-DPLAIF_VISION_BUILD_ROS2=OFF`로 ROS 없는 `core` 단독 빌드 지원).
 - **launch · 브랜치 · 버전 · 저장소 보안**:
   - 패키지별 `launch/plaif_vision_container.launch.py`는 자기 컨테이너만 띄우고 전체 기동은 `plaif_steam_bringup`이 맡는다.
   - `main`은 항상 빌드·동작하는 테스트 통과 코드만 유지하며 작업 브랜치(`feat/`, `dev/`), 현장 패치(`release`), 태그 고정 `.repos`로 버전을 관리한다. 라인 차이는 git이 아니라 `/etc` 설정에 둔다.
@@ -163,3 +163,6 @@
   - **레이아웃·격리 갱신**: 최상위 `core/<node>/` + `ros2/<node>/` 배치를 노드별 `node/<node>/{core,ros2}`(`camera`, `coordinator`, `polishing`, `segmentation`)로 전환하고, 노드 내부 include 루트(`node/<node>/core`, `node/<node>/ros2`)만 열어 다른 노드 간 `#include`를 CMake 수준에서 차단하는 규칙을 `README.md`, `doc/ARCHITECTURE.md`, `doc/decisions.md`, `doc/open-items.md`에 반영.
 - **`2026-12-22 21:25 KST`**: 노드별 CMake 모듈 및 `.so`(`SHARED`) 타깃 구조 확정 반영.
   - **CMake 분할**: 빈 템플릿 `cmake/vision-container-{core,ros2}.cmake`를 제거하고 공용 헬퍼 `cmake/vision-container.cmake` + 노드별 `cmake/node/{camera,coordinator,polishing,segmentation}.cmake`로 재구성(`plaif::<node>-core`·`plaif::<node>-ros2` 모두 `SHARED` `.so`, `lib/` 설치 + `$ORIGIN` RPATH, `PLAIF_VISION_BUILD_ROS2=OFF` ROS 비의존 빌드 지원).
+- **`2026-12-22 21:55 KST`**: 영훈님 레포·Jira·Notion 대조 상충 항목(1·3·4·5·6) 정렬 반영.
+  - **항목 1·4·5 (빌드·로거·진입점)**: `PLAIF_STEAM_CONFIG_DIR` 기본값을 `../../config`로 전환하고 `CMAKE_INSTALL_PREFIX` 강제·`PATHS /opt/...`·`<node>-core` 매크로 주입을 제거. `cmake_minimum_required(VERSION 3.20)`, `GTest` `BUILD_TESTING` 조건부, `package.xml`(`libspdlog-dev`, `libgtest-dev`) 및 `pj_hyundai_steam` (`feat/vision_container`) `tools/steam-install-deps.sh`·`README.md` 정렬. 자체 수동 컴포지션 실행파일 `app/main.cpp`(`vision_container_node`)를 추가해 `plaif::logger::Configure("vision")`·버전·설정 폴더 1회 로깅 + `MultiThreadedExecutor` 4노드 등록을 맡기고, `<node>-core`/`<node>-ros2`를 `STATIC`(PIC)으로 전환해 `plaif_logger` `GlobalSettings` ODR 충돌을 제거.
+  - **항목 3·6 (`RequestRoute` 계약·내부 Req/Resp 전환)**: 문서의 ROS `RequestRoute.action` 결과 필드명 `error_code` 복구(C++ 내부 DTO `err_code`와 구분), `ActionResult`에서 `kAborted` 제거(`kSucceeded`/`kCanceled`만 유지), `PolishingResponse`에 `routes` 추가, `CaptureRequest`/`SegmentationRequest`에 `seat_id` 추가. 내부 클라이언트 3종(`ICameraClient`, `ISegmentationClient`, `IPolishingClient` 및 `*-ros2.h`)에서 Action 전용 요소(`action-completion.h`, `*Feedback`, `FeedbackCallback`, `Cancel()`)를 전부 삭제하고 비동기 콜백 Req/Resp(`RequestCapture`/`RequestSegmentation`/`RequestPolishing`, `ClientResponse<*Response>`)로 통일.

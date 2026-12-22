@@ -49,7 +49,6 @@
   - **`core/` 모듈 격리**: `core/` 하위 폴더끼리는 서로 `#include` 하지 않고, 같이 쓰는 것은 `common/`에만 둔다(`ENG-2152`, Notion `분배기 내부 인터페이스`). 단, 실제 영훈님 3개 레포(`plaif_steam_core`, `plaif_steam_plc_adapter`, `plaif_steam_rfid_reader`) 구현에서는 `core/common/` 폴더 대신 `core/` 루트 직하에 공용 헤더(`types.hpp`, `remote_link.hpp`)를 두고 `core/` 전체를 `STATIC` 라이브러리로 빌드한다.
   - **패키지명 배제 및 단독 테스트**: C++ 로직(`core/`)에는 패키지 이름을 넣지 않으며, 빌드 스크립트에 `core/`만 ROS 없이 빌드하고 단위 테스트를 돌리는 단계를 둔다.
   - **`app/` vs `ros2/` 역할 분리**: 실행파일 기반 패키지에서 `main()`은 `ros2/`가 아니라 `app/`에 둔다(`rclcpp::init` → `plaif::logger::Configure` → Node 생성 → `spin` → `shutdown`). `ros2/`에는 비즈니스 판단 없이 ① 노드 조립 래퍼(`*_node`), ② ROS 2 엔드포인트 어댑터(`*_link_ros2` — `Service`/`Publisher`/`Subscription`/`Action`/`CallbackGroup`), ③ 메시지↔DTO 변환(`convert`) 3종만 평면 배치한다(`ros2/common/` 같은 하위 폴더 미사용).
-  - **ComposableNode 컨테이너 예외**: `plaif_vision_container`는 `rclcpp_components/component_container_mt`에 플러그인 `.so`를 로드하는 방식이라 별도 `app/`이 불필요하며, 컴포넌트 `.so`와 `core` `.so`를 같은 `lib/`에 설치하면 `$ORIGIN` RPATH로 해석된다(실행파일은 `lib/<pkg>/`에 설치돼 `$ORIGIN` 단독으로 `lib/`의 `.so`를 찾지 못함).
 - **31라인 노드 조립 표준** (`ENG-2169`, 2026-12-17):
   - `main`은 노드 객체만 생성 후 `spin`. 노드는 `RemoteLinkRos2`와 로직 객체 생성·소멸만 담당하고 설정을 직접 읽지 않으며 폴더 경로만 넘긴다.
   - 들어오는 요청은 로직이 생성자에서 `IRemoteLink` 콜백으로 등록(link는 로직을 모름). 설정은 사용하는 객체가 자기 파일을 직접 읽는다(생 포인터 대여 금지). 소멸자는 로직 먼저, link 나중.
@@ -112,15 +111,15 @@
 - **메시지 구조**:
   - `goal`: `SeatInfo seat` (`string seat_id`, `uint8 model`, `uint8 drive_type`, `uint8 side`, `uint8 material`)
   - `feedback`: `uint8 stage` (`1` 촬영 / `2` 주름 검출 / `3` 경로 계산) — 각 단계 시작 시 1회 발행(분배기 구간별 tact 로깅용).
-  - `result`: `uint8 err_code` (`0` 정상, 그 외 비-0 값은 컨테이너 담당자가 정의), `CellRoute[] routes` (`string cell` = `cells.yaml` 이름 `robot_1`/`robot_2`, `string route_json` = 해당 로봇셀 경로 JSON 문자열).
+  - `result`: `uint8 error_code` (`0` 정상, 그 외 비-0 값은 컨테이너 담당자가 정의), `CellRoute[] routes` (`string cell` = `cells.yaml` 이름 `robot_1`/`robot_2`, `string route_json` = 해당 로봇셀 경로 JSON 문자열).
 - **컨테이너 준수 사항 (2026-12-18~19 개정 현행)**:
   1. `goal` 수신 시 즉시 수락 여부를 응답하며, **처리 중에 온 `goal`은 거절**한다.
   2. `routes`에는 **로봇셀마다 하나씩** 넣는다(`robot_1`, `robot_2`). 왼팔·오른팔 작업영역 분할은 컨테이너 내부 책임.
-  3. **실패(`err_code != 0`)해도 생성된 경로**(예: 측면 티칭 경로)가 있으면 `routes`에 싣는다. 분배기는 해당 경로를 보관해 로봇셀에 전달하되 최종 판정은 NG(`2604`)로 기록한다.
-  4. **실패는 `succeed` + 비-0 `err_code`**로 끝낸다(`abort` 사용 시에도 반드시 비-0 `err_code` 설정; `0`이면 분배기가 "정상인데 경로 없음" `2605`로 판단).
+  3. **실패(`error_code != 0`)해도 생성된 경로**(예: 측면 티칭 경로)가 있으면 `routes`에 싣는다. 분배기는 해당 경로를 보관해 로봇셀에 전달하되 최종 판정은 NG(`2604`)로 기록한다.
+  4. **실패는 `succeed` + 비-0 `error_code`**로 끝낸다(`abort` 사용 시에도 반드시 비-0 `error_code` 설정; `0`이면 분배기가 "정상인데 경로 없음" `2605`로 판단).
   5. **`cancel` 요청을 수락**하고 작업을 중단해 `canceled`로 종료한다(이미 완료된 뒤라면 결과 반환 허용). `CameraCell`은 `60초`(설정값 `vision.result_timeout_ms`, 런타임 리로드 가능) 초과 시 `cancel`을 요청하며, 컨테이너의 답(`canceled` 또는 `result`)이 와야 `DONE`으로 전이하고 다음 시트를 받는다. 컨테이너가 끝내 답하지 않는 경우는 분배기에서 별도 처리하지 않는다.
   6. `route_json`은 제품 `DynamicPhase`의 `phase` 형식(`columns`, `blocks`) JSON이어야 한다(경로당 수백 KB ~ 1 MB 추정). 분배기는 내용을 보지 않으나 JSON 파싱 불가 시 `RobotCell`이 `StartJob`을 거절(`2803`)한다. 경로는 파일로 저장하지 않고 Action result로만 전달한다.
-  7. `err_code == 0`인데 한 로봇셀 경로만 빠진 경우 카메라셀에서는 알람을 올리지 않고 해당 시트가 그 로봇셀에 도착했을 때 `2802`를 올린다.
+  7. `error_code == 0`인데 한 로봇셀 경로만 빠진 경우 카메라셀에서는 알람을 올리지 않고 해당 시트가 그 로봇셀에 도착했을 때 `2802`를 올린다.
   8. overlay 이미지는 `result`에 싣지 않고 파일로 저장한다.
 
 ### 4-2. 이미지 파일 저장 · 데이터 전달 · 알람 체계
@@ -135,7 +134,7 @@
   - 로봇셀별 작업영역은 통합 관리 GUI가 파라미터 파일로 관리(지정 구역 조합 선택 방식)하고 `plaif_polishing`이 읽는다.
 - **분배기 알람 코드 & 최종 판정** (`ENG-2170`, `ENG-2173`, Notion `알람 코드 리스트`):
   - 4자리 코드(`config/common/alarm_codes.yaml` 기준): `0` SUCCESS / `1000번대` ERROR(수동 조치, NG) / `2000번대` NG(라인 지속) / `3000번대` PASS. 하위 3자리: `0~499` 로봇, `500~599` RFID, `600~699` 카메라·비전, `700~799` PLC, `800~899` 분배기 판단.
-  - 비전 관련 분배기 알람: `2601` 연결 없음 / `2602` 요청 거절 / `2603` 시간 초과(취소됨) / `2604` `err_code` 비-0 / `2605` `err_code` 0인데 경로 비어 있음.
+  - 비전 관련 분배기 알람: `2601` 연결 없음 / `2602` 요청 거절 / `2603` 시간 초과(취소됨) / `2604` `error_code` 비-0 / `2605` `error_code` 0인데 경로 비어 있음.
   - 최종 판정 규칙(`ENG-2173`): 셀 결과 중 하나라도 1000·2000번대면 `NG`, 아니고 하나라도 3000번대면 `PASS`, 전부 `0`이면 `SUCCESS` (예외 없음). 작업 대상 아님(`3801`~`3803`)은 12/19부터 모든 셀에서 `plc_adapter`가 판별하므로 `2802`는 "작업 대상인데 경로 없음" 단일 의미.
 
 ---
@@ -236,7 +235,7 @@
 
 ### 8-2. 미확정(추가 합의 필요) 항목
 
-- **비전 컨테이너 ↔ 분배기** (`ENG-2031`, `ENG-2172`, `RequestRoute.action`): 컨테이너 `err_code` 세부 값 목록(현재 비-0 전부 `2604`), overlay `.jpg`(32라인 실제) vs `.jpeg`(영훈님 제안) 및 원본 `.png` 저장 경로·명명 규칙, `pj_hyundai_steam` `tools/steam-install-deps.sh`(`rclcpp_components`·CUDA) 정렬.
+- **비전 컨테이너 ↔ 분배기** (`ENG-2031`, `ENG-2172`, `RequestRoute.action`): 컨테이너 `error_code` 세부 값 목록(현재 비-0 전부 `2604`), overlay `.jpg`(32라인 실제) vs `.jpeg`(영훈님 제안) 및 원본 `.png` 저장 경로·명명 규칙, `pj_hyundai_steam` `tools/steam-install-deps.sh`(`rclcpp_components`·`libgtest-dev`·CUDA) `main` 머지 정렬.
 - **비전 컨테이너 내부 · 모델**: `plaif_camera` ↔ `plaif_segmentation` ↔ `plaif_polishing` 간 세부 인터페이스, `polishing`(가칭) 최종 명칭, 최종 가중치 납품 포맷(ONNX vs PyTorch `.pt`) 및 `CoTF→MSLTNet` 교체 여부, 통합 GUI 수동/테스트 연동 경계.
 - **실물 장비 확인 항목** (Notion `RFID 패키지`·`PLC Adapter 패키지`): `rfid_reader` Tag present 레지스터 주소·bit 및 대기 시간 `250 ms`, `plc_adapter` 최초 연결 시 PLC의 HEARTBEAT·신호 쓰기 순서.
 - **분배기 ↔ 제품** (`ENG-2179`): `COMMAND` 동작 코드, `ROBOT_STATE` 값, 문자열 제품 알람 전달 방식, `JOB_ACTIVE`·`CURRENT_STEP`·`POSE` 단위/표현, Drain 중 Jig Up 인터럽트, 자동복구 상세, Socket 생애주기, 10 ms Polling·502 포트·4 MiB 상한 조정 가능 여부.

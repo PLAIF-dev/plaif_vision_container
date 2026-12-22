@@ -2,24 +2,19 @@
 
 #include <functional>
 
-#include "interface/dto/action-completion.h"
-#include "interface/dto/capture-result.h"
+#include "interface/dto/capture.h"
+#include "interface/dto/client-response.h"
 
 namespace vision {
 
-struct CaptureFeedback;
-
 class ICameraClient {
  public:
-  using FeedbackCallback = std::function<void(const CaptureFeedback&)>;
-  using CompletionCallback = std::function<void(ActionCompletion<CaptureResult>)>;
+  using ResponseCallback = std::function<void(ClientResponse<CaptureResponse>)>;
 
   virtual ~ICameraClient() = default;
 
-  virtual auto StartCapture(FeedbackCallback   on_feedback,
-                            CompletionCallback on_complete) -> bool = 0;
-
-  virtual auto Cancel() -> void = 0;
+  virtual auto RequestCapture(const CaptureRequest& req,
+                              ResponseCallback      on_resp) -> bool = 0;
 };
 
 }

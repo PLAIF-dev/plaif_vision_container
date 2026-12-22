@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.20)
 
 project(plaif_vision_container VERSION 0.1.0 LANGUAGES CXX)
 
@@ -11,9 +11,11 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-set(PLAIF_STEAM_CONFIG_DIR "/etc/plaif/pj_hyundai_steam" CACHE PATH "Steam configuration directory")
+if(NOT PLAIF_STEAM_CONFIG_DIR)
+  get_filename_component(PLAIF_STEAM_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config" ABSOLUTE)
+endif()
 
-option(PLAIF_VISION_BUILD_ROS2 "Build ROS 2 component plugins and ament package hooks" ON)
+option(PLAIF_VISION_BUILD_ROS2 "Build ROS 2 container executable and ament package hooks" ON)
 
 include(cmake/dependency.cmake)
 include(cmake/threads.cmake)
@@ -26,13 +28,10 @@ if(PLAIF_VISION_BUILD_ROS2)
   include(cmake/plaif-steam-msgs.cmake)
 endif()
 
-if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-  set(CMAKE_INSTALL_PREFIX "/opt/ros2/plaif" CACHE PATH "Install prefix (plaif deploy policy)" FORCE)
+include(CTest)
+if(BUILD_TESTING)
+  include(cmake/gtest.cmake)
 endif()
-
-include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
-include(cmake/gtest.cmake)
 
 include(cmake/vision-container.cmake)
 include(cmake/node/camera.cmake)
@@ -41,6 +40,26 @@ include(cmake/node/polishing.cmake)
 include(cmake/node/segmentation.cmake)
 
 if(PLAIF_VISION_BUILD_ROS2)
+  add_executable(vision_container_node
+    app/main.cpp
+  )
+  target_compile_options(vision_container_node PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_definitions(vision_container_node PRIVATE
+    PLAIF_STEAM_CONFIG_DIR="${PLAIF_STEAM_CONFIG_DIR}"
+    PLAIF_VISION_VERSION="${PROJECT_VERSION}"
+  )
+  target_link_libraries(vision_container_node PRIVATE
+    plaif::camera-ros2
+    plaif::coordinator-ros2
+    plaif::polishing-ros2
+    plaif::segmentation-ros2
+    plaif_logger::plaif_logger
+    rclcpp::rclcpp
+  )
+
+  install(TARGETS vision_container_node
+    RUNTIME DESTINATION lib/${PROJECT_NAME}
+  )
   install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
   ament_package()
 endif()
@@ -51,6 +70,7 @@ message("    Project                  : ${PROJECT_NAME} ${PROJECT_VERSION}")
 message("    C++ standard             : ${CMAKE_CXX_STANDARD}")
 message("    Build type               : ${CMAKE_BUILD_TYPE}")
 message("    ROS 2 build              : ${PLAIF_VISION_BUILD_ROS2}")
+message("    Build testing            : ${BUILD_TESTING}")
 message("    Config dir               : ${PLAIF_STEAM_CONFIG_DIR}")
 message("    plaif_cuda               : ${plaif_cuda_VERSION}")
 message("    plaif_logger             : ${plaif_logger_VERSION}")

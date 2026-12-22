@@ -3,10 +3,9 @@ add_vision_core_library(
   INCLUDE_DIR "${PROJECT_SOURCE_DIR}/node/coordinator/core"
 )
 
-add_vision_component_library(
+add_vision_ros2_library(
   NAME coordinator
   INCLUDE_DIR "${PROJECT_SOURCE_DIR}/node/coordinator/ros2"
-  PLUGIN "plaif_vision_container::CoordinatorComponent"
   PRIVATE_DEPS
     rclcpp_action::rclcpp_action
     plaif_steam_msgs::plaif_steam_msgs

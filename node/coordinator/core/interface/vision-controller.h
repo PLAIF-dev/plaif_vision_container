@@ -2,9 +2,9 @@
 
 #include <cstdint>
 #include <functional>
-#include <string>
 #include <vector>
 
+#include "interface/dto/cell-route.h"
 #include "interface/dto/seat-info.h"
 
 namespace vision {
@@ -20,12 +20,6 @@ enum class Stage : std::uint8_t {
 enum class ActionResult : std::uint8_t {
   kSucceeded = 0,
   kCanceled = 1,
-  kAborted = 2,
-};
-
-struct CellRoute final {
-  std::string cell;
-  std::string route_json;
 };
 
 struct RouteResult final {

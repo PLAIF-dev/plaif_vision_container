@@ -17,9 +17,13 @@ class CameraClientRos2 final : public ICameraClient {
                    std::shared_ptr<rclcpp::CallbackGroup> cb_group);
   ~CameraClientRos2() override;
 
-  auto StartCapture(FeedbackCallback   on_feedback,
-                    CompletionCallback on_complete) -> bool override;
-  auto Cancel() -> void override;
+  CameraClientRos2(const CameraClientRos2&) = delete;
+  auto operator=(const CameraClientRos2&) -> CameraClientRos2& = delete;
+  CameraClientRos2(CameraClientRos2&&) = delete;
+  auto operator=(CameraClientRos2&&) -> CameraClientRos2& = delete;
+
+  auto RequestCapture(const CaptureRequest& req,
+                      ResponseCallback      on_resp) -> bool override;
 
  private:
   struct Impl;

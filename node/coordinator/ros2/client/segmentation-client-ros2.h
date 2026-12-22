@@ -17,10 +17,13 @@ class SegmentationClientRos2 final : public ISegmentationClient {
                          std::shared_ptr<rclcpp::CallbackGroup> cb_group);
   ~SegmentationClientRos2() override;
 
-  auto StartSegmentation(CaptureHandle      capture,
-                         FeedbackCallback   on_feedback,
-                         CompletionCallback on_complete) -> bool override;
-  auto Cancel() -> void override;
+  SegmentationClientRos2(const SegmentationClientRos2&) = delete;
+  auto operator=(const SegmentationClientRos2&) -> SegmentationClientRos2& = delete;
+  SegmentationClientRos2(SegmentationClientRos2&&) = delete;
+  auto operator=(SegmentationClientRos2&&) -> SegmentationClientRos2& = delete;
+
+  auto RequestSegmentation(const SegmentationRequest& req,
+                           ResponseCallback           on_resp) -> bool override;
 
  private:
   struct Impl;

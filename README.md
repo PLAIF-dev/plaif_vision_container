@@ -1,17 +1,17 @@
 # plaif_vision_container
 
-31라인 분배기용 단일 프로세스 ROS 2 비전 컨테이너(`ComposableNodeContainer`) 패키지.
-현재 단계에서는 **의존성 구성(`CMakeLists.txt`, `cmake/`, `package.xml`)**, **4 ComposableNode 런치 구성([plaif_vision_container.launch.py](launch/plaif_vision_container.launch.py))**, **`coordinator` 코어·ROS 2 인터페이스 골격(`node/coordinator/core/`, `node/coordinator/ros2/`)**, 그리고 **사내 확정 결정 문서([doc/decisions.md](doc/decisions.md))**를 유지한다(카메라·세그멘테이션·폴리싱 세부 규약 및 구현 진행 중).
+31라인 분배기용 단일 프로세스 ROS 2 비전 컨테이너(`vision_container_node`, `app/main.cpp` 수동 컴포지션) 패키지.
+현재 단계에서는 **의존성 구성(`CMakeLists.txt`, `cmake/`, `package.xml`)**, **단일 프로세스 4노드 진입점([app/main.cpp](app/main.cpp)) 및 런치 구성([plaif_vision_container.launch.py](launch/plaif_vision_container.launch.py))**, **`coordinator` 코어·ROS 2 인터페이스 골격(`node/coordinator/core/`, `node/coordinator/ros2/`)**, 그리고 **사내 확정 결정 문서([doc/decisions.md](doc/decisions.md))**를 유지한다(카메라·세그멘테이션·폴리싱 세부 규약 및 구현 진행 중).
 
 ## 빌드 (`pj_hyundai_steam` 정책)
 
-사내 외부 의존성 3종(`plaif_cuda`, `plaif_logger`, `plaif_steam_msgs`)을 `pj_hyundai_steam.repos`로 함께 받아 `colcon build`로 일괄 빌드한다(`ENG-2046`, `pj_hyundai_steam` `feat/vision_container`).
+사내 외부 의존성 3종(`plaif_cuda`, `plaif_logger`, `plaif_steam_msgs`)을 `pj_hyundai_steam.repos`로 함께 받아 `colcon build`로 일괄 빌드한다(`ENG-2046`, `pj_hyundai_steam` `feat/vision_container`). 개발 PC에서는 옵션 없이 `colcon build` 하면 `PLAIF_STEAM_CONFIG_DIR`이 자동으로 `pj_hyundai_steam/config`를 가리키며, 양산 PC에서는 `tools/steam-build.sh`가 `/etc/plaif/pj_hyundai_steam`을 전달한다.
 
 ```bash
 cd pj_hyundai_steam
 mkdir -p src
 vcs import src < pj_hyundai_steam.repos
-colcon build --base-paths src --cmake-args -DPLAIF_STEAM_CONFIG_DIR="$PWD/config"
+colcon build
 source install/setup.bash
 ros2 launch plaif_vision_container plaif_vision_container.launch.py
 ```

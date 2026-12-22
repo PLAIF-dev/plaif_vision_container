@@ -17,12 +17,13 @@ class PolishingClientRos2 final : public IPolishingClient {
                       std::shared_ptr<rclcpp::CallbackGroup> cb_group);
   ~PolishingClientRos2() override;
 
-  auto StarttPolishing(SeatInfo           seat,
-                       CaptureHandle      capture,
-                       MaskHandle         mask,
-                       FeedbackCallback   on_feedback,
-                       CompletionCallback on_complete) -> bool override;
-  auto Cancel() -> void override;
+  PolishingClientRos2(const PolishingClientRos2&) = delete;
+  auto operator=(const PolishingClientRos2&) -> PolishingClientRos2& = delete;
+  PolishingClientRos2(PolishingClientRos2&&) = delete;
+  auto operator=(PolishingClientRos2&&) -> PolishingClientRos2& = delete;
+
+  auto RequestPolishing(const PolishingRequest& req,
+                        ResponseCallback        on_resp) -> bool override;
 
  private:
   struct Impl;
