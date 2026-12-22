@@ -2,14 +2,37 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
+#include <vector>
 
-#include "coordinator/interface/dto/route-result.h"
 #include "coordinator/interface/dto/seat-info.h"
-#include "coordinator/interface/dto/stage.h"
 
 namespace vision {
 
 using GoalId = std::uint64_t;
+
+enum class Stage : std::uint8_t {
+  kCapture = 1,
+  kSegmentation = 2,
+  kPolishing = 3,
+};
+
+enum class ActionResult : std::uint8_t {
+  kSucceeded = 0,
+  kCanceled = 1,
+  kAborted = 2,
+};
+
+struct CellRoute final {
+  std::string cell;
+  std::string route_json;
+};
+
+struct RouteResult final {
+  ActionResult           res{ActionResult::kSucceeded};
+  std::uint8_t           err_code{0};
+  std::vector<CellRoute> routes;
+};
 
 class IVisionController {
  public:

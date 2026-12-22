@@ -60,18 +60,18 @@
 - **메시지 구조**:
   - **Goal**: `SeatInfo seat` (`string seat_id`, `uint8 model`, `uint8 drive_type`, `uint8 side`, `uint8 material`) — 번호 매핑은 공용 `config/common/seat_spec_codes.yaml` 기준(기존 번호 변경 금지, 추가만 허용).
   - **Feedback**: `uint8 stage` (`1` 촬영 / `2` 주름 검출 / `3` 경로 계산) — 각 단계를 시작할 때 1회 발행(분배기 구간별 tact 로깅용).
-  - **Result**: `uint8 error_code` (`0` 정상, 비-0은 컨테이너 정의), `CellRoute[] routes` (`string cell` = `cells.yaml` 이름 `robot_1`/`robot_2`, `string route_json`).
+  - **Result**: `uint8 err_code` (`0` 정상, 비-0은 컨테이너 정의), `CellRoute[] routes` (`string cell` = `cells.yaml` 이름 `robot_1`/`robot_2`, `string route_json`).
 - **동작 계약 (`조영훈` 확정, `plaif_steam_core@808309d` 코드 검증 완료)**:
   1. `goal` 수신 시 즉시 수락 여부를 응답하며, **처리 중에 온 `goal`은 거절**한다(`2602`).
   2. `routes`에는 **로봇셀마다 하나씩** 넣는다(`robot_1`, `robot_2`). 왼팔·오른팔 작업영역 분할은 컨테이너 내부 책임.
-  3. **실패(`error_code != 0`)해도 생성된 경로**(예: 측면 티칭 경로)가 있으면 `routes`에 싣는다. 분배기는 `2604` NG를 기록하되 해당 경로를 보관해 로봇셀에 전달한다.
-  4. **실패는 `succeed` + 비-0 `error_code`**로 끝낸다. `plaif_steam_core`가 `SUCCEEDED`와 `ABORTED`를 모두 `OnRouteResult`로 전달하므로 `abort` 사용 시에도 반드시 비-0 `error_code`를 채워야 한다(`0`이면 `2605` 발생).
+  3. **실패(`err_code != 0`)해도 생성된 경로**(예: 측면 티칭 경로)가 있으면 `routes`에 싣는다. 분배기는 `2604` NG를 기록하되 해당 경로를 보관해 로봇셀에 전달한다.
+  4. **실패는 `succeed` + 비-0 `err_code`**로 끝낸다. `plaif_steam_core`가 `SUCCEEDED`와 `ABORTED`를 모두 `OnRouteResult`로 전달하므로 `abort` 사용 시에도 반드시 비-0 `err_code`를 채워야 한다(`0`이면 `2605` 발생).
   5. **`cancel` 요청을 수락**하고 작업을 중단해 `canceled`로 종료한다(이미 완료된 뒤라면 결과 반환 허용). `CameraCell`은 `vision.result_timeout_ms`(기본 `60000 ms`, `params/core_control.yaml` 런타임 리로드·다음 시트 적용) 초과 시 `async_cancel_goal`을 호출하며(`2603`), `canceled` 또는 `result` 응답이 와야 `DONE`으로 전이한다(무응답 별도 처리 없음).
-  6. `error_code == 0`인데 일부 로봇셀 경로만 빠진 경우 카메라셀에서는 알람을 올리지 않고 해당 시트가 그 로봇셀에 도착했을 때 `2802`를 올린다.
+  6. `err_code == 0`인데 일부 로봇셀 경로만 빠진 경우 카메라셀에서는 알람을 올리지 않고 해당 시트가 그 로봇셀에 도착했을 때 `2802`를 올린다.
   7. `RUNNING` 중 바이패스(`seat_left`)가 발생해도 완료된 경로가 있으면 분배기가 보관해 로봇셀에서 사용한다.
   8. 경로(`route_json`)는 파일로 저장하지 않고 Action result로만 전달하며, overlay 이미지는 result에 싣지 않고 **파일 쓰기 완료 후** Action 완료를 알린다.
 - **분배기 알람 매핑 (`config/common/alarm_codes.yaml`)**:
-  - `2601` 연결 없음(`action_server_is_ready()` false) / `2602` 요청 거절 / `2603` 시간 초과(취소됨) / `2604` `error_code != 0` *(현재 비-0 전부 `2604` 일괄 매핑, 세분화 `U1`)* / `2605` `error_code == 0`인데 `routes` 비어 있음.
+  - `2601` 연결 없음(`action_server_is_ready()` false) / `2602` 요청 거절 / `2603` 시간 초과(취소됨) / `2604` `err_code != 0` *(현재 비-0 전부 `2604` 일괄 매핑, 세분화 `U1`)* / `2605` `err_code == 0`인데 `routes` 비어 있음.
   - 로봇셀 측 연관 알람: `2802` 경로 없음 / `2803` 셀 작업 불가(`route_json` JSON 파싱 실패 등 `StartJob` 거절).
 - **GPU 장애 처리·복구 정책 (`이창준` 확정 — `12/17 데일리 스크럼`)**:
   - 단일 비전 프로세스 내 GPU 작업(카메라·세그멘테이션·폴리싱) 중 GPU 에러가 발생하면 ① 에러 메시지·코드를 반환하고, ② 필수 **측면 다림질(사각지대 티칭) 경로는 계속 출력**(`routes` 적재)한 뒤, ③ **비전 컨테이너 전체를 재기동(respawn)**하고 해당 시트는 통과시킨다(분배기는 `2604` NG + 측면 경로 전달).

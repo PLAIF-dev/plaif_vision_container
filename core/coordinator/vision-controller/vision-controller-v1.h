@@ -24,10 +24,13 @@ class VisionControllerV1 final : public IVisionController {
   auto Initialize() -> bool override;
   auto Deinitialize() -> void override;
 
-  auto TryAcceptGoal(GoalId goal_id, const SeatInfo& seat) -> bool override;
+  auto TryAcceptGoal(GoalId          goal_id,
+                     const SeatInfo& seat) -> bool override;
+
   auto StartGoal(GoalId             goal_id,
                  FeedbackCallback   on_feedback,
                  CompletionCallback on_complete) -> void override;
+
   auto CancelGoal(GoalId goal_id) -> bool override;
 
  private:

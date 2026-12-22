@@ -3,10 +3,10 @@
 #include <functional>
 
 #include "coordinator/interface/dto/action-completion.h"
-#include "coordinator/interface/dto/capture-handle.h"
-#include "coordinator/interface/dto/mask-handle.h"
+#include "coordinator/interface/dto/capture-result.h"
 #include "coordinator/interface/dto/polishing-result.h"
 #include "coordinator/interface/dto/seat-info.h"
+#include "coordinator/interface/dto/segmentation-result.h"
 
 namespace vision {
 

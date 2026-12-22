@@ -2,9 +2,11 @@
 
 #include <cstdint>
 
-#include "coordinator/interface/dto/mask-handle.h"
-
 namespace vision {
+
+struct MaskHandle final {
+  // yet stub...
+};
 
 struct SegmentationResult final {
   std::uint8_t err_code{0};

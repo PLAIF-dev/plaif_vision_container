@@ -3,7 +3,7 @@
 #include <functional>
 
 #include "coordinator/interface/dto/action-completion.h"
-#include "coordinator/interface/dto/capture-handle.h"
+#include "coordinator/interface/dto/capture-result.h"
 #include "coordinator/interface/dto/segmentation-result.h"
 
 namespace vision {
