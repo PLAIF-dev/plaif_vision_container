@@ -4,7 +4,8 @@
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
 
-int main(int argc, char** argv) {
+int main(int    argc,
+         char** argv) {
   rclcpp::init(argc, argv);
   plaif::logger::Configure("vision");
 

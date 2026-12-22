@@ -7,7 +7,7 @@
 namespace rclcpp {
 class CallbackGroup;
 class Node;
-}
+} // namespace rclcpp
 
 namespace vision::ros2 {
 
@@ -30,4 +30,4 @@ class CameraClientRos2 final : public ICameraClient {
   std::unique_ptr<Impl> impl_;
 };
 
-}
+} // namespace vision::ros2

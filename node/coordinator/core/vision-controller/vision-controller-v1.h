@@ -39,4 +39,4 @@ class VisionControllerV1 final : public IVisionController {
   std::shared_ptr<IPolishingClient>    polish_client_;
 };
 
-}
+} // namespace vision

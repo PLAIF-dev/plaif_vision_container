@@ -21,4 +21,4 @@ struct PolishingResponse final {
   std::vector<CellRoute> routes;
 };
 
-}
+} // namespace vision

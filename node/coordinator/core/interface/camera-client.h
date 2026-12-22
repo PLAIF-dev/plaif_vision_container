@@ -17,4 +17,4 @@ class ICameraClient {
                               ResponseCallback      on_resp) -> bool = 0;
 };
 
-}
+} // namespace vision

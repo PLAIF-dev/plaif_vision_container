@@ -28,4 +28,4 @@ class VisionEndpointRos2 final : public IVisionEndpoint {
   std::unique_ptr<IVisionController> ctrl_;
 };
 
-}
+} // namespace vision::ros2

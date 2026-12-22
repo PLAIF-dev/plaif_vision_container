@@ -19,4 +19,4 @@ struct SegmentationResponse final {
   MaskHandle   mask_handle;
 };
 
-}
+} // namespace vision

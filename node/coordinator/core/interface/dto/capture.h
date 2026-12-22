@@ -16,4 +16,4 @@ struct CaptureResponse final {
   CaptureHandle capture_handle;
 };
 
-}
+} // namespace vision

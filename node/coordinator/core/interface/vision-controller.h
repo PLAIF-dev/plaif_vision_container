@@ -48,4 +48,4 @@ class IVisionController {
   virtual auto CancelGoal(GoalId goal_id) -> bool = 0;
 };
 
-}
+} // namespace vision

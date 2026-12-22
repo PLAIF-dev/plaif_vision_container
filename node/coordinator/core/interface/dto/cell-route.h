@@ -9,4 +9,4 @@ struct CellRoute final {
   std::string route_json;
 };
 
-}
+} // namespace vision

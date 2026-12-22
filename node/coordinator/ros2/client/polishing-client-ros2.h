@@ -7,7 +7,7 @@
 namespace rclcpp {
 class CallbackGroup;
 class Node;
-}
+} // namespace rclcpp
 
 namespace vision::ros2 {
 
@@ -30,4 +30,4 @@ class PolishingClientRos2 final : public IPolishingClient {
   std::unique_ptr<Impl> impl_;
 };
 
-}
+} // namespace vision::ros2

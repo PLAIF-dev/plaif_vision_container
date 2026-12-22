@@ -17,4 +17,4 @@ struct ClientResponse final {
   std::optional<Payload> resp;
 };
 
-}
+} // namespace vision

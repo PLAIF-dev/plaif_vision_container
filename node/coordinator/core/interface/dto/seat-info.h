@@ -13,4 +13,4 @@ struct SeatInfo final {
   std::uint8_t material{0};
 };
 
-}
+} // namespace vision
