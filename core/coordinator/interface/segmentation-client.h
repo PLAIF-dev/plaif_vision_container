@@ -1,27 +1,27 @@
 #pragma once
 
-#include <cstdint>
-#include <memory>
+#include <functional>
 
-#include "coordinator/interface/camera-client.h"
+#include "coordinator/interface/dto/action-completion.h"
+#include "coordinator/interface/dto/capture-handle.h"
+#include "coordinator/interface/dto/segmentation-result.h"
 
 namespace vision {
 
-struct MaskHandle final {
-  std::shared_ptr<const void> data;
-};
-
-struct SegmentationResult final {
-  std::uint8_t error_code{0};
-  MaskHandle mask;
-};
+struct SegmentationFeedback;
 
 class ISegmentationClient {
  public:
+  using FeedbackCallback = std::function<void(const SegmentationFeedback&)>;
+  using CompletionCallback = std::function<void(ActionCompletion<SegmentationResult>)>;
+
   virtual ~ISegmentationClient() = default;
 
-  virtual auto RequestSegmentation(const CaptureHandle& capture) -> SegmentationResult = 0;
+  virtual auto StartSegmentation(CaptureHandle      capture,
+                                 FeedbackCallback   on_feedback,
+                                 CompletionCallback on_complete) -> bool = 0;
+
   virtual auto Cancel() -> void = 0;
 };
 
-}
+} // namespace vision

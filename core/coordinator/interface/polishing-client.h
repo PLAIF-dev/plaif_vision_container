@@ -1,27 +1,31 @@
 #pragma once
 
-#include <cstdint>
-#include <vector>
+#include <functional>
 
-#include "coordinator/interface/camera-client.h"
-#include "coordinator/interface/segmentation-client.h"
-#include "coordinator/interface/vision-controller.h"
+#include "coordinator/interface/dto/action-completion.h"
+#include "coordinator/interface/dto/capture-handle.h"
+#include "coordinator/interface/dto/mask-handle.h"
+#include "coordinator/interface/dto/polishing-result.h"
+#include "coordinator/interface/dto/seat-info.h"
 
 namespace vision {
 
-struct PolishingResult final {
-  std::uint8_t error_code{0};
-  std::vector<CellRoute> routes;
-};
+struct PolishingFeedback;
 
 class IPolishingClient {
  public:
+  using FeedbackCallback = std::function<void(const PolishingFeedback&)>;
+  using CompletionCallback = std::function<void(ActionCompletion<PolishingResult>)>;
+
   virtual ~IPolishingClient() = default;
 
-  virtual auto RequestPolishing(const SeatInfo& seat,
-                                const CaptureHandle& capture,
-                                const MaskHandle& mask) -> PolishingResult = 0;
+  virtual auto StarttPolishing(SeatInfo           seat,
+                               CaptureHandle      capture,
+                               MaskHandle         mask,
+                               FeedbackCallback   on_feedback,
+                               CompletionCallback on_complete) -> bool = 0;
+
   virtual auto Cancel() -> void = 0;
 };
 
-}
+} // namespace vision

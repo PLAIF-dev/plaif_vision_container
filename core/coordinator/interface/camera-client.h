@@ -1,27 +1,25 @@
 #pragma once
 
-#include <cstdint>
-#include <memory>
+#include <functional>
 
-#include "coordinator/interface/vision-controller.h"
+#include "coordinator/interface/dto/action-completion.h"
+#include "coordinator/interface/dto/capture-result.h"
 
 namespace vision {
 
-struct CaptureHandle final {
-  std::shared_ptr<const void> data;
-};
-
-struct CaptureResult final {
-  std::uint8_t error_code{0};
-  CaptureHandle capture;
-};
+struct CaptureFeedback;
 
 class ICameraClient {
  public:
+  using FeedbackCallback = std::function<void(const CaptureFeedback&)>;
+  using CompletionCallback = std::function<void(ActionCompletion<CaptureResult>)>;
+
   virtual ~ICameraClient() = default;
 
-  virtual auto RequestCapture(const SeatInfo& seat) -> CaptureResult = 0;
+  virtual auto StartCapture(FeedbackCallback   on_feedback,
+                            CompletionCallback on_complete) -> bool = 0;
+
   virtual auto Cancel() -> void = 0;
 };
 
-}
+} // namespace vision
