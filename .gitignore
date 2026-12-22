@@ -8,3 +8,7 @@ _CPack_Packages/
 doc/*-residual.md
 frozen-tests*.json
 *.patch
+
+# Python bytecode
+__pycache__/
+*.pyc

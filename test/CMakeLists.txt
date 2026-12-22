@@ -1,0 +1,32 @@
+set(_vision_test_targets "")
+
+add_executable(coordinator-contract-test
+  p0-a/coordinator-contract-test.cpp
+)
+target_compile_options(coordinator-contract-test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(coordinator-contract-test PRIVATE
+  plaif::coordinator-core
+  GTest::gtest_main
+)
+gtest_discover_tests(coordinator-contract-test PROPERTIES TIMEOUT 10)
+list(APPEND _vision_test_targets coordinator-contract-test)
+
+if(PLAIF_VISION_BUILD_ROS2)
+  add_executable(vision-container-process-test
+    p0-a/vision-container-process-test.cpp
+  )
+  target_compile_options(vision-container-process-test PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_definitions(vision-container-process-test PRIVATE
+    PLAIF_VISION_CONTAINER_BIN="$<TARGET_FILE:vision_container_node>"
+    PLAIF_VISION_EXPECTED_CONFIG_DIR="${PLAIF_STEAM_CONFIG_DIR}"
+  )
+  target_link_libraries(vision-container-process-test PRIVATE
+    rclcpp::rclcpp
+    GTest::gtest_main
+  )
+  add_dependencies(vision-container-process-test vision_container_node)
+  gtest_discover_tests(vision-container-process-test PROPERTIES TIMEOUT 10)
+  list(APPEND _vision_test_targets vision-container-process-test)
+endif()
+
+set(PLAIF_VISION_TEST_TARGETS "${_vision_test_targets}" PARENT_SCOPE)

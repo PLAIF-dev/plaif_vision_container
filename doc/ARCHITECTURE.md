@@ -7,6 +7,7 @@
 - **Company External Dependencies (`ENG-2046`, `6a1e944`, `pj_hyundai_steam@c219871`)**: Built via `pj_hyundai_steam.repos` + `colcon build` — `plaif_cuda` (`dev`), `plaif_logger` (`hyundai-wrinkle`), `plaif_steam_msgs` (`main`). (Earlier `plaif_zivid`, `plaif_steam_segmentation`, `plaif_steam_polishing` SDK entries were dropped.)
 - **External ROS 2 Interface**: `camera/request_route` Action Server (`plaif_steam_msgs/action/RequestRoute`, `ENG-2031`, ROS field `error_code` mapped to internal DTO `err_code`; `ActionResult` limited to `kSucceeded` / `kCanceled`).
 - **Launch Configuration**: [plaif_vision_container.launch.py](../launch/plaif_vision_container.launch.py)
+- **Test Plans**: [P0-A (Contract & Process)](../test/p0-a/plan.md), [P0-B (`VisionControllerV1` TDD Spec)](../test/p0-b/plan.md)
 - **Vision Container Decisions (All — Incremental)**: [decisions.md](decisions.md)
 - **31-Line Team Decisions (Other Members)**: [team-decisions.md](team-decisions.md)
 - **Open Items**: [open-items.md](open-items.md)

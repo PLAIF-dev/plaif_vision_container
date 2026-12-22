@@ -1,0 +1,20 @@
+# P0-A Test Plan (`coordinator-core` Contract & `vision_container_node` Process)
+
+확정된 외부 `RequestRoute.action` 계약(`ENG-2031`), 내부 비동기 Req/Resp 인터페이스(`ENG-2046`), 단일 프로세스 `vision_container_node`(`app/main.cpp`) 기동·로거·종료 계약을 검증한다.
+
+- **로거 초기화 명시 (§19)**:
+  - `coordinator-contract-test`: 로거 미초기화 (ROS 비의존 순수 코어 DTO/인터페이스 단위 테스트).
+  - `vision-container-process-test`: 테스트 바이너리 자체는 로거 미초기화; 자식 프로세스 `vision_container_node`가 격리된 `PLAIF_LOG_DIR`에 `plaif::logger::Configure("vision")`를 프로세스당 1회 초기화.
+
+| ID | 테스트 | Given/When/Then | 레벨 (U/I/H) | 근거 | 상태 (가능/차단) |
+| --- | --- | --- | --- | --- | --- |
+| A1 | `RequestRouteContractTest, StageEnumMatchesRequestRouteSpec` | Given `vision::Stage` / When 각 열거값을 `uint8_t`로 변환 / Then `kCapture == 1`, `kSegmentation == 2`, `kPolishing == 3`이다 | U | `RequestRoute.action:8`, `ENG-2031` | 가능 |
+| A2 | `RequestRouteContractTest, ActionResultAndPolishingResponseMatchContract` | Given 기본 `RouteResult`와 비-0 `err_code` + 2개 로봇셀 경로를 담은 `PolishingResponse` / When 필드 기본값 및 `routes` 적재 확인 / Then `ActionResult::kSucceeded == 0`, `kCanceled == 1`, 기본 `RouteResult`는 `kSucceeded`·`err_code == 0`·빈 `routes`, `PolishingResponse`는 비-0 `err_code(7)`와 `"robot_1"`/`"robot_2"` `routes`를 함께 보존한다 | U | `RequestRoute.action:5-6,24-27`, `ENG-2031`, `ENG-2173` | 가능 |
+| A3 | `RequestRouteContractTest, SeatInfoAndClientResponseDefaultsFailClosed` | Given 기본 생성 `SeatInfo`와 `ClientResponse<CaptureResponse>` / When 기본 필드 확인 / Then `SeatInfo`는 빈 `seat_id`와 `0` 코드값이고 `ClientResponse`는 `ResponseStatus::kTransportError` + `std::nullopt`다 | U | `SeatInfo.msg:2-6`, `client-response.h` | 가능 |
+| A4 | `ClientReqRespContractTest, CameraClientDispatchesSeatIdAndInvokesCallback` | Given `std::shared_ptr<ICameraClient>` 테스트 Fake / When `RequestCapture`에 `seat_id = "SEAT000000001"` 전달 / Then `true`를 반환하고 요청 `seat_id`가 전달되며 콜백이 `ResponseStatus::kOk`와 `CaptureResponse{err_code=0}`를 수신한다 | U | `camera-client.h`, `RequestRoute.action:30`, `ENG-2026` | 가능 |
+| A5 | `ClientReqRespContractTest, SegmentationClientDispatchesSeatIdAndCaptureHandle` | Given `std::shared_ptr<ISegmentationClient>` 테스트 Fake / When `RequestSegmentation`에 `seat_id = "SEAT000000001"`와 `CaptureHandle` 전달 / Then `true`를 반환하고 요청 `seat_id`가 전달되며 콜백이 `ResponseStatus::kOk`와 `SegmentationResponse{err_code=0}`를 수신한다 | U | `segmentation-client.h`, `RequestRoute.action:30`, `ENG-2026` | 가능 |
+| A6 | `ClientReqRespContractTest, PolishingClientDispatchesSeatInfoAndReturnsRoutes` | Given `std::shared_ptr<IPolishingClient>` 테스트 Fake / When `RequestPolishing`에 `SeatInfo`·`CaptureHandle`·`MaskHandle` 전달 / Then `true`를 반환하고 `SeatInfo` 5개 필드가 그대로 전달되며 콜백이 `"robot_1"`/`"robot_2"` `routes`를 포함한 `PolishingResponse`를 수신한다 | U | `polishing-client.h`, `RequestRoute.action:6,19,24` | 가능 |
+| A7 | `ClientReqRespContractTest, ClientsReportUnavailableWithoutPayload` | Given `kUnavailable`을 응답하는 `ICameraClient`·`ISegmentationClient`·`IPolishingClient` 테스트 Fake / When 각 `Request*` 호출 / Then 콜백이 `ResponseStatus::kUnavailable`과 `std::nullopt`를 수신한다 | U | `client-response.h`, 내부 Req/Resp 결정 | 가능 |
+| A8 | `CoordinatorHeaderContractTest, VisionControllerV1TypeAndDiContract` | Given `VisionControllerV1` 선언 / When 타입 특성 확인 / Then `IVisionController` 상속·`final`·복사/이동 삭제 및 `(shared_ptr<ICameraClient>, shared_ptr<ISegmentationClient>, shared_ptr<IPolishingClient>)` 생성자 계약을 만족한다 | U | `vision-controller-v1.h`, PLAIF C++ 표준 §5·§14 | 가능 |
+| A9 | `VisionContainerProcessTest, LogsVersionAndConfigDirOnceAndExitsCleanlyOnSigint` | Given 격리 `PLAIF_LOG_DIR`과 `ROS_DOMAIN_ID`로 `vision_container_node` 기동 / When 기동 로그 생성 후 `SIGINT` 전송 / Then 종료 코드 `0`으로 정상 종료하고 `vision.log`에 `version 0.1.0`과 `PLAIF_STEAM_CONFIG_DIR` 시작 로그가 정확히 1회, 종료 로그가 1회 기록된다 | I | `app/main.cpp`, `pj_hyundai_steam/README.md:176`, Notion `분배기 내부 인터페이스` | 가능 |
+| A10 | `VisionContainerProcessTest, RegistersAllFourVisionNodesInSingleProcess` | Given 격리 `ROS_DOMAIN_ID`로 `vision_container_node` 단일 프로세스 기동 / When 동일 도메인 observer 노드로 노드 목록 조회 후 `SIGINT` 전송 / Then `/camera_node`, `/coordinator_node`, `/polishing_node`, `/segmentation_node` 4개 노드가 모두 노출되고 종료 코드 `0`으로 종료한다 | I | `app/main.cpp`, `ENG-2046`, `ENG-2158` | 가능 |

@@ -31,6 +31,7 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
   include(cmake/gtest.cmake)
+  include(GoogleTest)
 endif()
 
 include(cmake/vision-container.cmake)
@@ -61,6 +62,22 @@ if(PLAIF_VISION_BUILD_ROS2)
     RUNTIME DESTINATION lib/${PROJECT_NAME}
   )
   install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+endif()
+
+if(BUILD_TESTING)
+  add_subdirectory(test)
+  if(PLAIF_VISION_TEST_TARGETS)
+    add_custom_target(plaif_vision_container_run_tests ALL
+      COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure --no-tests=error
+      WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+      DEPENDS ${PLAIF_VISION_TEST_TARGETS}
+      COMMENT "Running plaif_vision_container tests"
+      VERBATIM
+    )
+  endif()
+endif()
+
+if(PLAIF_VISION_BUILD_ROS2)
   ament_package()
 endif()
 
