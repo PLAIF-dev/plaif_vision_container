@@ -1,5 +1,9 @@
 #include "frame-manager/frame-manager-v1.h"
 
+#include <limits>
+#include <new>
+#include <utility>
+
 namespace vision {
 
 FrameManagerV1::FrameManagerV1() = default;
@@ -11,25 +15,29 @@ auto FrameManagerV1::Initialize(std::uint64_t capture_bytes,
   if (capture_bytes == 0 || mask_bytes == 0) {
     return false;
   }
-  if (capture_bytes > capture_buf_.max_size() || mask_bytes > mask_buf_.max_size()) {
+  constexpr auto kMaxAllocBytes = static_cast<std::uint64_t>(std::numeric_limits<std::ptrdiff_t>::max());
+  if (capture_bytes > kMaxAllocBytes || mask_bytes > kMaxAllocBytes) {
     return false;
   }
   State expected = State::kUninitialized;
   if (!state_.compare_exchange_strong(expected, State::kInitializing, std::memory_order_acq_rel, std::memory_order_relaxed)) {
     return false;
   }
-  try {
-    std::vector<std::byte> cap(static_cast<std::size_t>(capture_bytes));
-    std::vector<std::byte> mask(static_cast<std::size_t>(mask_bytes));
-    capture_buf_.swap(cap);
-    mask_buf_.swap(mask);
-  } catch (...) {
+  std::unique_ptr<std::byte[]> cap(new (std::nothrow) std::byte[static_cast<std::size_t>(capture_bytes)]());
+  if (!cap) {
     state_.store(State::kUninitialized, std::memory_order_release);
     return false;
   }
+  std::unique_ptr<std::byte[]> mask(new (std::nothrow) std::byte[static_cast<std::size_t>(mask_bytes)]());
+  if (!mask) {
+    state_.store(State::kUninitialized, std::memory_order_release);
+    return false;
+  }
+  capture_buf_ = std::move(cap);
+  mask_buf_ = std::move(mask);
   frame_ = Frame{
-      CaptureHandle{reinterpret_cast<std::uintptr_t>(capture_buf_.data()), capture_bytes},
-      MaskHandle{reinterpret_cast<std::uintptr_t>(mask_buf_.data()), mask_bytes},
+      CaptureHandle{reinterpret_cast<std::uintptr_t>(&capture_buf_[0]), capture_bytes},
+      MaskHandle{reinterpret_cast<std::uintptr_t>(&mask_buf_[0]), mask_bytes},
   };
   state_.store(State::kAvailable, std::memory_order_release);
   return true;
@@ -41,8 +49,8 @@ auto FrameManagerV1::Deinitialize() -> void {
     return;
   }
   frame_ = Frame{};
-  std::vector<std::byte>().swap(capture_buf_);
-  std::vector<std::byte>().swap(mask_buf_);
+  capture_buf_.reset();
+  mask_buf_.reset();
   state_.store(State::kUninitialized, std::memory_order_release);
 }
 

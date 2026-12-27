@@ -3,8 +3,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
-#include <vector>
 
 #include "interface/frame-manager.h"
 
@@ -38,9 +38,9 @@ class FrameManagerV1 final : public IFrameManager {
   std::atomic<State> state_{State::kUninitialized};
   static_assert(std::atomic<State>::is_always_lock_free);
 
-  std::vector<std::byte> capture_buf_;
-  std::vector<std::byte> mask_buf_;
-  Frame                  frame_;
+  std::unique_ptr<std::byte[]> capture_buf_;
+  std::unique_ptr<std::byte[]> mask_buf_;
+  Frame                        frame_;
 };
 
 } // namespace vision
