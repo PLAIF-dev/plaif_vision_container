@@ -50,6 +50,16 @@
   - `IVisionController`는 비차단 원자적 호출(`TryAcceptGoal`, `StartGoal`, `CancelGoal`)을 사용하며 `ActionResult`는 `kSucceeded`/`kCanceled`만 허용해 실패 시 `succeed` + 비-0 `error_code` 계약을 타입 수준에서 강제한다.
   - 콜백 그룹은 `Reentrant` 1개를 쓰고, 콜백은 값을 넘기고 바로 `return`한다(콜백 내 응답 대기 금지). ROS timer와 `lifecycle node`는 사용하지 않는다(장애 시 컨테이너 respawn). 명령 중복 수신 시 상태 변화 없음.
 
+### `VisionEndpointRos2` 결정표 (`2026-12-27`~`12-28`, `이창준`)
+
+| 항목 | 결정 | 근거 | 상태 |
+| --- | --- | --- | --- |
+| 생성자 · `CallbackGroup` · 소유권 | `VisionEndpointRos2(rclcpp::Node&, std::shared_ptr<rclcpp::CallbackGroup>, std::string, std::unique_ptr<IVisionController>)` — `coordinator_node`가 클라이언트 3종과 `Reentrant` 콜백 그룹 1개를 공유하도록 `cb_group` 인자를 추가하고, `IVisionController` 단일 소유(`unique_ptr`)는 유지한다(표준 §14 예외). `ctrl`·`cb_group` 미유효 또는 비-`Reentrant` 시 `Start()`는 `false`를 `return`(fail-closed, Action Server 미광고). | [vision-endpoint-ros2.h](../node/coordinator/ros2/vision-endpoint/vision-endpoint-ros2.h), [camera-client-ros2.h](../node/coordinator/ros2/client/camera-client-ros2.h), `2026-12-27` 창준 확정 | 확정 |
+| Action · DTO 매핑 · 에러코드(`U1`) | `"camera/request_route"` (`plaif_steam_msgs/action/RequestRoute`)에서 `SeatInfo` 5필드·`Stage(1/2/3)`·`RouteResult(err_code → error_code, routes)`를 그대로 변환·전달한다. 에러코드 상수는 `U1` 미확정이므로 정의·하드코딩하지 않는다. | `ENG-2031`, `RequestRoute.action`, [open-items.md](open-items.md) `U1`, `2026-12-27` 창준 요청 | 확정 (에러코드 목록 `U1` 미결) |
+| 구현 경계 · 완료 계약 · 제약 | `VisionEndpointRos2`는 `IVisionController` 호출(`Initialize`/`Deinitialize`/`TryAcceptGoal`/`StartGoal`/`CancelGoal`)까지만 담당한다. `kSucceeded` → `succeed(res)`(`err_code != 0`이어도 `routes` 유지), `kCanceled` → `canceled(res)`, `abort()` 미사용. ROS timer·lifecycle node·`try`/`catch`·`.get()`·`plaif_logger` 미사용. | [vision-controller.h](../node/coordinator/core/interface/vision-controller.h), [vision-endpoint.h](../node/coordinator/core/interface/vision-endpoint.h), `2026-12-27` 창준 요청 | 확정 |
+| `Start()` / `Stop()` · 소멸 순서 | `Start()`는 중복 호출 시 `false`(상태 변화 없음), `ctrl_->Initialize()` 성공 후에만 Action Server를 생성한다. `Stop()` 및 소멸자는 `kStopping` 전이(신규 goal 거절) → `ctrl_->Deinitialize()` → 잔여 `ServerGoalHandle` 해제(ROS 2 `~ServerGoalHandle::try_canceling()`으로 `CANCELED` 발행) → `action_server` 리셋 순서를 따른다(로직 먼저 · 통신 나중; 유휴 `Stop()`은 상태 변화 없음). | `ENG-2046`, `2026-12-27` 창준 확정, ROS 2 Jazzy `ServerGoalHandle` 소멸 동작 확인 | 확정 |
+| 내부 동기화 · 취소 경합 구현 방식 | 뮤텍스·RAII 가드·대기 루프 기반 1차 구현은 복잡도로 롤백했으며, 더 단순한 내부 구조로 재설계한다. 재설계 시 고려할 ROS 2 Jazzy 제약: ① `rclcpp_action::Server`는 `handle_cancel_`이 `ACCEPT`를 `return`한 뒤에 `goal_handle->_cancel_goal()`을 호출하므로 `is_canceling()` 전 `canceled()` 호출 시 `RCLError` 발생, ② `Stop()` 시 `action_server` 리셋 전에 `ServerGoalHandle`이 해제돼야 클라이언트로 `CANCELED` 결과가 전달됨. | `rclcpp_action` Jazzy `server.hpp`·`server_goal_handle.hpp`, `2026-12-28` 창준 롤백 | 미결 (재설계 대기) |
+
 ---
 
 ## 3. 외부 ROS 2 인터페이스 (`camera/request_route`) · 알람 · GPU 장애 복구
@@ -166,3 +176,5 @@
 - **`2026-12-22 21:55 KST`**: 영훈님 레포·Jira·Notion 대조 상충 항목(1·3·4·5·6) 정렬 반영.
   - **항목 1·4·5 (빌드·로거·진입점)**: `PLAIF_STEAM_CONFIG_DIR` 기본값을 `../../config`로 전환하고 `CMAKE_INSTALL_PREFIX` 강제·`PATHS /opt/...`·`<node>-core` 매크로 주입을 제거. `cmake_minimum_required(VERSION 3.20)`, `GTest` `BUILD_TESTING` 조건부, `package.xml`(`libspdlog-dev`, `libgtest-dev`) 및 `pj_hyundai_steam` (`feat/vision_container`) `tools/steam-install-deps.sh`·`README.md` 정렬. 자체 수동 컴포지션 실행파일 `app/main.cpp`(`vision_container_node`)를 추가해 `plaif::logger::Configure("vision")`·버전·설정 폴더 1회 로깅 + `MultiThreadedExecutor` 4노드 등록을 맡기고, `<node>-core`/`<node>-ros2`를 `STATIC`(PIC)으로 전환해 `plaif_logger` `GlobalSettings` ODR 충돌을 제거.
   - **항목 3·6 (`RequestRoute` 계약·내부 Req/Resp 전환)**: 문서의 ROS `RequestRoute.action` 결과 필드명 `error_code` 복구(C++ 내부 DTO `err_code`와 구분), `ActionResult`에서 `kAborted` 제거(`kSucceeded`/`kCanceled`만 유지), `PolishingResponse`에 `routes` 추가, `CaptureRequest`/`SegmentationRequest`에 `seat_id` 추가. 내부 클라이언트 3종(`ICameraClient`, `ISegmentationClient`, `IPolishingClient` 및 `*-ros2.h`)에서 Action 전용 요소(`action-completion.h`, `*Feedback`, `FeedbackCallback`, `Cancel()`)를 전부 삭제하고 비동기 콜백 Req/Resp(`RequestCapture`/`RequestSegmentation`/`RequestPolishing`, `ClientResponse<*Response>`)로 통일.
+- **`2026-12-28 07:35 KST`**: `VisionEndpointRos2` 세션 결정표 반영(`§2`).
+  - 생성자 `cb_group` 공유 주입 + `unique_ptr<IVisionController>` 유지, `Stop()`/`~VisionEndpointRos2()`의 `kStopping` → `Deinitialize()` → 잔여 `ServerGoalHandle` 해제 → `action_server` 리셋 순서, `IVisionController` 위임 경계 및 `U1` 에러코드 패스스루를 확정 기록하고, 롤백된 내부 동기화·취소 경합 구현 방식은 ROS 2 Jazzy 제약과 함께 미결(재설계 대기)로 남김.
