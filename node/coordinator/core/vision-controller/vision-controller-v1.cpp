@@ -2,7 +2,8 @@
 
 namespace vision {
 
-VisionControllerV1::VisionControllerV1(std::shared_ptr<ICameraClient>       cam_client,
+VisionControllerV1::VisionControllerV1(std::shared_ptr<IFrameManager>       frame_mgr,
+                                       std::shared_ptr<ICameraClient>       cam_client,
                                        std::shared_ptr<ISegmentationClient> seg_client,
                                        std::shared_ptr<IPolishingClient>    polish_client) {}
 

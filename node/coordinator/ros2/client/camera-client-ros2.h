@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
 #include "interface/camera-client.h"
@@ -21,6 +22,9 @@ class CameraClientRos2 final : public ICameraClient {
   auto operator=(const CameraClientRos2&) -> CameraClientRos2& = delete;
   CameraClientRos2(CameraClientRos2&&) = delete;
   auto operator=(CameraClientRos2&&) -> CameraClientRos2& = delete;
+
+  [[nodiscard]] auto QueryPayloadSize(const CapturePayloadSizeRequest& req,
+                                      std::int64_t                     timeout_ms) -> ClientResponse<CapturePayloadSizeResponse> override;
 
   auto RequestCapture(const CaptureRequest& req,
                       ResponseCallback      on_resp) -> bool override;

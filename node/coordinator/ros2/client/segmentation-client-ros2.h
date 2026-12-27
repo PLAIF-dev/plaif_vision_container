@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
 #include "interface/segmentation-client.h"
@@ -21,6 +22,9 @@ class SegmentationClientRos2 final : public ISegmentationClient {
   auto operator=(const SegmentationClientRos2&) -> SegmentationClientRos2& = delete;
   SegmentationClientRos2(SegmentationClientRos2&&) = delete;
   auto operator=(SegmentationClientRos2&&) -> SegmentationClientRos2& = delete;
+
+  [[nodiscard]] auto QueryPayloadSize(const MaskPayloadSizeRequest& req,
+                                      std::int64_t                  timeout_ms) -> ClientResponse<MaskPayloadSizeResponse> override;
 
   auto RequestSegmentation(const SegmentationRequest& req,
                            ResponseCallback           on_resp) -> bool override;
