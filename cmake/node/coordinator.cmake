@@ -1,6 +1,8 @@
 add_vision_core_library(
   NAME coordinator
   INCLUDE_DIR "${PROJECT_SOURCE_DIR}/node/coordinator/core"
+  SOURCES
+    "${PROJECT_SOURCE_DIR}/node/coordinator/core/vision-controller/vision-controller-v1.cpp"
 )
 
 add_vision_ros2_library(
@@ -11,7 +13,7 @@ add_vision_ros2_library(
     plaif_steam_msgs::plaif_steam_msgs
 )
 
-# Provide a compile command for clangd while coordinator is header-only.
+# Provide a compile command for clangd while coordinator-ros2 is header-only.
 if(PLAIF_VISION_BUILD_ROS2)
   add_library(coordinator-headers OBJECT EXCLUDE_FROM_ALL test/coordinator-headers.cpp)
   target_link_libraries(coordinator-headers PRIVATE plaif::coordinator-ros2)
