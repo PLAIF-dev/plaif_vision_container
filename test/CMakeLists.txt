@@ -11,6 +11,17 @@ target_link_libraries(coordinator-contract-test PRIVATE
 gtest_discover_tests(coordinator-contract-test PROPERTIES TIMEOUT 10)
 list(APPEND _vision_test_targets coordinator-contract-test)
 
+add_executable(frame-manager-v1-test
+  p0-c/frame-manager-v1-test.cpp
+)
+target_compile_options(frame-manager-v1-test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(frame-manager-v1-test PRIVATE
+  plaif::coordinator-core
+  GTest::gtest_main
+)
+gtest_discover_tests(frame-manager-v1-test PROPERTIES TIMEOUT 10)
+list(APPEND _vision_test_targets frame-manager-v1-test)
+
 if(PLAIF_VISION_BUILD_ROS2)
   add_executable(vision-container-process-test
     p0-a/vision-container-process-test.cpp

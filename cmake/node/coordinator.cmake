@@ -2,6 +2,7 @@ add_vision_core_library(
   NAME coordinator
   INCLUDE_DIR "${PROJECT_SOURCE_DIR}/node/coordinator/core"
   SOURCES
+    "${PROJECT_SOURCE_DIR}/node/coordinator/core/frame-manager/frame-manager-v1.cpp"
     "${PROJECT_SOURCE_DIR}/node/coordinator/core/vision-controller/vision-controller-v1.cpp"
 )
 

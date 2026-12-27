@@ -14,3 +14,4 @@
 - `U10` **[신규 · 진행 중]**: `pj_hyundai_steam` 통합 빌드·배포 잔여 정렬 — `feat/vision_container` (`tools/steam-install-deps.sh`·`README.md` 의존성 반영 완료) `main` 머지, `plaif_steam_bringup` (`line_31`) launch 편입, 사내 `sw_cuda` vs `plaif_cuda` 네이밍 정리.
 - `U11` **[신규 · 외부 대기]**: `2026-12-22` 사내 확정된 4스테이션 3안(`로봇셀 2 – 로봇셀 1 – 버퍼 – 카메라셀`, 로봇 간 버퍼 없음) 현대 최종 승인 시 `config/common/cells.yaml` 및 버퍼·동작 영향 확인.
 - `U12` **[신규 · 보안 점검]**: `PLAIF-dev/plaif_vision_container` GitHub 저장소 공개 설정(`private: false`) 확인 및 형제 31라인 레포(`private: true`)와 동일하게 비공개 전환 여부 결정.
+- `U13` **[미결 · 2026-12-27]**: `coordinator` `frame-manager` 사전 할당 메모리 레이아웃·크기 결정 방식 미정(단일 재사용 공간, 한 번에 한 노드만 배타 소유, 제어평면은 핸들만 참조하는 `IFrameManager` `Acquire`/`Release` 2메서드 구조 확정; `Release()`는 성공적으로 `Acquire()`를 획득한 소유자만 호출).
