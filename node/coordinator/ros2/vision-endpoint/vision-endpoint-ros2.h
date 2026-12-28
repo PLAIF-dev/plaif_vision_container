@@ -25,6 +25,8 @@ class VisionEndpointRos2 final : public IVisionEndpoint {
   auto               Stop() -> void override;
 
  private:
+  struct Impl;
+  std::unique_ptr<Impl>              impl_;
   std::unique_ptr<IVisionController> ctrl_;
 };
 

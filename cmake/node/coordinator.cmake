@@ -9,6 +9,8 @@ add_vision_core_library(
 add_vision_ros2_library(
   NAME coordinator
   INCLUDE_DIR "${PROJECT_SOURCE_DIR}/node/coordinator/ros2"
+  SOURCES
+    "${PROJECT_SOURCE_DIR}/node/coordinator/ros2/vision-endpoint/vision-endpoint-ros2.cpp"
   PRIVATE_DEPS
     rclcpp_action::rclcpp_action
     plaif_steam_msgs::plaif_steam_msgs
