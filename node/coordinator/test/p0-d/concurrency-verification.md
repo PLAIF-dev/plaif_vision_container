@@ -57,6 +57,8 @@ D2 실패는 3초 내 action_server_is_ready()가 false가 되지 않은 관측�
 
 ## 재현
 
+> **기준선 메모**: 아래 재현 명령은 5패키지 분할 이전 루트 `CMakeLists.txt` 스냅샷(`302e5466`) 기준의 역사적 재현 기록이다.
+
 ROS 2 Jazzy와 plaif_steam_msgs, plaif_cuda가 설정된 Bash에서 저장소 루트를 기준으로 실행한다. [진단용 라이브러리](goal-registration-delay.c)는 이 버전의 수락 응답 직후 로그 레벨 검사 지점을 이용한다. D8 프로세스에만 적용한다. 출력에서 양보 지점이 등록보다 앞서지 않으면 해당 빌드에서는 실험이 성립하지 않는다.
 
 ```bash

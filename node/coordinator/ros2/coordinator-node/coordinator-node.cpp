@@ -7,7 +7,6 @@
 #include <exception>
 #include <memory>
 #include <rclcpp_components/register_node_macro.hpp>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -15,28 +14,22 @@
 #include "vision-controller/vision-controller-v1.h"
 
 namespace vision::ros2 {
-namespace {
-
-auto ShutdownPlaifLogger() -> void {
-  if (const auto logger = spdlog::default_logger(); logger) {
-    logger->flush();
-  }
-  spdlog::shutdown();
-}
-
-} // namespace
 
 CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions& options)
+    : CoordinatorNode(
+          options,
+          std::make_unique<vision::VisionControllerV1>(
+              std::make_shared<vision::FrameManagerV1>(),
+              nullptr,
+              nullptr,
+              nullptr)) {}
+
+CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions&         options,
+                                 std::unique_ptr<IVisionController> ctrl)
     : rclcpp::Node("coordinator_node", options) {
   plaif::logger::Configure("vision");
 
   try {
-    auto frame_mgr = std::make_shared<vision::FrameManagerV1>();
-    auto ctrl      = std::make_unique<vision::VisionControllerV1>(
-        std::move(frame_mgr),
-        nullptr,
-        nullptr,
-        nullptr);
     endpoint_ = std::make_unique<VisionEndpointRos2>(
         *this,
         PLAIF_STEAM_CONFIG_DIR,
@@ -45,14 +38,14 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions& options)
     LogError("Vision Container 시작 실패 : {}", e.what());
     endpoint_.reset();
     ShutdownPlaifLogger();
-    throw;
+    std::_Exit(1);
   }
 
   if (!endpoint_->Start()) {
     LogError("Vision Container 시작 실패 : action server 시작 실패");
     endpoint_.reset();
     ShutdownPlaifLogger();
-    throw std::runtime_error("VisionEndpointRos2 start failed");
+    std::_Exit(1);
   }
 
   std::string data_dir = PLAIF_STEAM_DATA_DIR;
@@ -72,6 +65,13 @@ CoordinatorNode::~CoordinatorNode() {
   endpoint_.reset();
   LogInfo("Vision Container 종료");
   ShutdownPlaifLogger();
+}
+
+auto CoordinatorNode::ShutdownPlaifLogger() -> void {
+  if (const auto logger = spdlog::default_logger(); logger) {
+    logger->flush();
+  }
+  spdlog::shutdown();
 }
 
 } // namespace vision::ros2

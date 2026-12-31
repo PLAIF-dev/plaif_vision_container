@@ -23,6 +23,18 @@ gtest_discover_tests(frame-manager-v1-test PROPERTIES TIMEOUT 10)
 list(APPEND _coord_test_targets frame-manager-v1-test)
 
 if(PLAIF_VISION_BUILD_ROS2)
+  add_executable(coordinator-node-test
+    p0-a/coordinator-node-test.cpp
+  )
+  target_compile_options(coordinator-node-test PRIVATE -Wall -Wextra -Wpedantic)
+  target_link_libraries(coordinator-node-test PRIVATE
+    plaif::coordinator-ros2
+    rclcpp::rclcpp
+    GTest::gtest_main
+  )
+  gtest_discover_tests(coordinator-node-test PROPERTIES TIMEOUT 10)
+  list(APPEND _coord_test_targets coordinator-node-test)
+
   add_executable(vision-endpoint-ros2-test
     p0-d/vision-endpoint-ros2-test.cpp
   )
