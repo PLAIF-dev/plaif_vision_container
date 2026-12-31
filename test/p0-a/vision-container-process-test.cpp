@@ -337,7 +337,7 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   EXPECT_NE(content.find(expected_cuda), std::string::npos);
   EXPECT_NE(content.find("action server 시작 : camera/request_route"), std::string::npos);
   EXPECT_NE(content.find("goal 수락 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
-  EXPECT_NE(content.find("임시 스텁 컨트롤러 요청 처리 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
+  EXPECT_NE(content.find("VisionControllerV1 요청 처리 불가 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
   EXPECT_NE(content.find("goal 완료 (에러) : goal_id 1, error_code 43, routes 0"), std::string::npos);
   EXPECT_NE(content.find("action server 중지 완료 : camera/request_route"), std::string::npos);
 }

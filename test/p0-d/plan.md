@@ -22,7 +22,7 @@
 | `DestroyOrder` | `ODtCtrl`, `ODtGoal`, `ODtSrv`, `ODtCbg` | D10 (`ctrl`→`goal`→`srv` SILS 검증; 내부 `srv`→`cbg`는 `friend` 금지로 모델+코드 리뷰) |
 | `NoWedge`, `start_no_starting_guard`, `start_no_reset_on_fail`, `OwnerCallReturns` | `OSt1`, `OSt2`, `OSt3`, `OSp1` | D12 (`NoWedge`), D13 (`OwnerCallReturns`), D14 (`start_no_starting_guard`, `OwnerCallReturns`), D15 (`start_no_reset_on_fail`, `NoWedge`, `OwnerCallReturns`), D16 (`OwnerCallReturns`) |
 | `GoalTerminates` | 전 종결 경로 | D1, D3~D6, D8~D12, D16 *(서버 측 핸들 종결 기준; 클라이언트 `GetResult` 등록 경합은 `U14`/`U15` 범위 밖)* |
-| `CHECK_DEADLOCK`, `hold_mtx_cancel`, `hold_mtx_start`, `stop_hold_mtx` | `GHa1`~`GHa6`, `CC2`~`CC5`, `OSp2`~`OSpW` | D6 (`hold_mtx_cancel`), D7 (`stop_hold_mtx`: `Deinitialize()` 게이트 중 `SendGoal` `REJECT` 응답 필수), P0-A A13 (`hold_mtx_start`: `StubVisionController::StartGoal` 인라인 콜백 데드락 검증; P0-D Fake는 `StartGoal` 내 콜백 미호출) |
+| `CHECK_DEADLOCK`, `hold_mtx_cancel`, `hold_mtx_start`, `stop_hold_mtx` | `GHa1`~`GHa6`, `CC2`~`CC5`, `OSp2`~`OSpW` | D6 (`hold_mtx_cancel`), D7 (`stop_hold_mtx`: `Deinitialize()` 게이트 중 `SendGoal` `REJECT` 응답 필수), P0-A A13 (`hold_mtx_start`: `VisionControllerV1::StartGoal` 인라인 콜백 데드락 검증; P0-D Fake는 `StartGoal` 내 콜백 미호출) |
 | `deinit_no_wait`, `ctrl_busy_after_cb` *(컨트롤러 계약 C1/C2 위반 변이)* | `OSpW`, `WPickDone`, `WK3` | 모델 전용 (SILS 미재현) — 엔드포인트가 아닌 컨트롤러 측 `C1`/`C2` 계약 위반을 모델링해 계약 필요성을 증명. P0-D 동기 Fake는 `C1` 준수 및 비동기 콜백 대기 미포함 |
 | `ha_no_state_check` | `GHa1` | 모델 전용 (SILS 미재현) — `rclcpp_action::Server` 내부에서 `HandleGoal` 반환과 `HandleAccepted` 진입 사이에 `Stop()`을 결정론적으로 주입하는 훅이 없음 |
 | `dtor_srv_before_goal` | `ODtSrv`, `ODtGoal` | 모델 전용 (SILS 미재현) — `~VisionEndpointRos2()`가 선행 `Stop()`에서 `goal_`을 이미 비우므로 정상 소멸 시 `srv`↔`goal` 순서를 런타임에서 관측 불가 |

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <mutex>
 
 #include "camera-client.h"
 #include "frame-manager.h"
@@ -36,11 +38,24 @@ class VisionControllerV1 final : public IVisionController {
   auto CancelGoal(GoalId goal_id) -> bool override;
 
  private:
+  static constexpr std::uint8_t kErrVisionNotInitialized = 43u;
+
+  enum class State : std::uint8_t {
+    kUninitialized = 0,
+    kIdle          = 1,
+    kReserved      = 2,
+  };
+
   std::shared_ptr<IFrameManager> frame_mgr_;
 
   std::shared_ptr<ICameraClient>       cam_client_;
   std::shared_ptr<ISegmentationClient> seg_client_;
   std::shared_ptr<IPolishingClient>    polish_client_;
+
+  std::mutex mtx_;
+  State      state_{State::kUninitialized};
+  GoalId     active_goal_id_{0};
+  SeatInfo   active_seat_;
 };
 
 } // namespace vision

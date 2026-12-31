@@ -1,94 +1,15 @@
 #include <plaif_logger/logger.h>
 
-#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <memory>
-#include <mutex>
-#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
+#include <utility>
 
-#include "vision-controller.h"
+#include "frame-manager/frame-manager-v1.h"
+#include "vision-controller/vision-controller-v1.h"
 #include "vision-endpoint/vision-endpoint-ros2.h"
-
-namespace {
-
-constexpr std::uint8_t kErrVisionNotInitialized = 43u;
-
-struct PendingGoal final {
-  vision::GoalId   id{0};
-  vision::SeatInfo seat;
-};
-
-class StubVisionController final : public vision::IVisionController {
- public:
-  StubVisionController()           = default;
-  ~StubVisionController() override = default;
-
-  StubVisionController(const StubVisionController&)                    = delete;
-  auto operator=(const StubVisionController&) -> StubVisionController& = delete;
-  StubVisionController(StubVisionController&&)                         = delete;
-  auto operator=(StubVisionController&&) -> StubVisionController&      = delete;
-
-  auto Initialize() -> bool override {
-    {
-      std::lock_guard<std::mutex> lock(mtx_);
-      pending_.reset();
-    }
-    LogInfo("임시 스텁 컨트롤러 초기화 완료 (파이프라인 미구현)");
-    return true;
-  }
-
-  auto Deinitialize() -> void override {
-    {
-      std::lock_guard<std::mutex> lock(mtx_);
-      pending_.reset();
-    }
-    LogInfo("임시 스텁 컨트롤러 종료");
-  }
-
-  auto TryAcceptGoal(vision::GoalId          goal_id,
-                     const vision::SeatInfo& seat) -> bool override {
-    std::lock_guard<std::mutex> lock(mtx_);
-    if (pending_.has_value()) {
-      return false;
-    }
-    pending_ = PendingGoal{goal_id, seat};
-    return true;
-  }
-
-  auto StartGoal(vision::GoalId goal_id,
-                 FeedbackCallback,
-                 CompletionCallback on_complete) -> void override {
-    vision::SeatInfo seat;
-    {
-      std::lock_guard<std::mutex> lock(mtx_);
-      if (pending_.has_value() && pending_->id == goal_id) {
-        seat = pending_->seat;
-        pending_.reset();
-      }
-    }
-    LogWarning("임시 스텁 컨트롤러 요청 처리 : goal_id {}, seat_id {} (파이프라인 미구현, error_code {})",
-               goal_id,
-               seat.seat_id,
-               static_cast<unsigned>(kErrVisionNotInitialized));
-    if (on_complete) {
-      vision::RouteResult res;
-      res.res      = vision::ActionResult::kSucceeded;
-      res.err_code = kErrVisionNotInitialized;
-      on_complete(res);
-    }
-  }
-
-  auto CancelGoal(vision::GoalId) -> bool override { return false; }
-
- private:
-  std::mutex                 mtx_;
-  std::optional<PendingGoal> pending_;
-};
-
-} // namespace
 
 int main(int    argc,
          char** argv) {
@@ -110,10 +31,16 @@ int main(int    argc,
     polish_node = std::make_shared<rclcpp::Node>("polishing_node", opts);
     coord_node  = std::make_shared<rclcpp::Node>("coordinator_node", opts);
 
+    auto frame_mgr = std::make_shared<vision::FrameManagerV1>();
+    auto ctrl      = std::make_unique<vision::VisionControllerV1>(
+        std::move(frame_mgr),
+        nullptr,
+        nullptr,
+        nullptr);
     endpoint = std::make_unique<vision::ros2::VisionEndpointRos2>(
         *coord_node,
         PLAIF_STEAM_CONFIG_DIR,
-        std::make_unique<StubVisionController>());
+        std::move(ctrl));
   } catch (const std::exception& e) {
     LogError("Vision Container 시작 실패 : {}", e.what());
     endpoint.reset();
