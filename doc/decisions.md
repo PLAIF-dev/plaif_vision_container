@@ -149,22 +149,24 @@
 
 ## 7. `pj_hyundai_steam` 빌드 · 의존성 · 설정 · 배포 · 브랜치 · 저장소 정책
 
-원문: `ENG-2046`, `ENG-2152`, `ENG-2153`, `pj_hyundai_steam` (`main@666f706`, `feat/vision_container@c219871`) `README.md`·`pj_hyundai_steam.repos`·`tools/steam-build.sh`·`tools/steam-install-deps.sh`, `plaif_vision_container@6a1e944`.
+원문: `ENG-2046`, `ENG-2152`, `ENG-2153`, Notion `분배기 내부 인터페이스` (`2026-12-19`), `pj_hyundai_steam` (`main@72b87e4`) `README.md`·`pj_hyundai_steam.repos`·`tools/steam-build.sh`·`tools/steam-install-deps.sh`, `plaif_vision_container@e2af8af`.
 
 - **통합 빌드 (안 A)** (`조영훈` 확정): 최상위 `pj_hyundai_steam`의 `.repos`(HTTPS URL; SSH PC는 `git insteadOf`)로 `src/<레포명>`에 받아 `colcon build`로 일괄 빌드·설치한다.
-- **외부 사내 의존성 3종 및 `-DWITHOUT_CUDA` 옵션 확정** (`이창준` 확정 — `ENG-2046`, `2026-12-31`, `plaif_vision_container`, `pj_hyundai_steam@feat/vision_container`):
+- **외부 사내 의존성 3종 및 `-DWITHOUT_CUDA` 옵션 확정** (`이창준` 확정 — `ENG-2046`, `2026-12-31`, `plaif_vision_container`, `pj_hyundai_steam@main`):
   - 내부 사내 외부 의존성은 **`plaif_cuda` (`main`, 0.4.0, CUDA Toolkit `13.2.2` 정확 고정)**, **`plaif_logger` (`hyundai-wrinkle`)**, **`plaif_steam_msgs` (`main`)** 3종으로 정리한다.
   - `plaif_vision_container`는 CMake 옵션 **`-DWITHOUT_CUDA=OFF`(기본)**로 `plaif_cuda`를 필수 요구하며, CUDA 없는 개발 PC에서 빌드·구동·로깅 확인 시 **`colcon build --packages-ignore plaif_cuda --cmake-args -DWITHOUT_CUDA=ON`**으로 `plaif_cuda` 의존을 건너뛸 수 있다(`app/main.cpp`는 `VisionControllerV1(FrameManagerV1, nullptr×3)`을 `VisionEndpointRos2`에 연결해 구동하며, `VisionControllerV1::mtx_`가 `state_`·`active_goal_id_`·`active_seat_`를 보호하고 `C1`/`C2`를 준수하며 내부 클라이언트 3종·파이프라인 `ENG-2677` 구현 전까지 `error_code = 43` `vision_not_initialized`를 반환하고 `plaif_logger`로 기록한다, `U16`).
   - 기존 초안의 별도 SDK 3종(`plaif_zivid`, `plaif_steam_segmentation`, `plaif_steam_polishing`)은 GitHub 미생성 상태로 CMake·`package.xml`·`.repos`에서 제거했다.
-  - *(잔여 정렬 `U10`)* `pj_hyundai_steam` `feat/vision_container`에 `tools/steam-install-deps.sh`(`ros-jazzy-rclcpp-components`·`libgtest-dev`·CUDA 체크) 및 `README.md` 의존성 표를 반영했다(`main` 머지, `plaif_steam_bringup` (`line_31`) launch 편입, `sw_cuda` vs `plaif_cuda` 네이밍 정리 잔여).
-- **개발 PC vs 양산 PC 분리** (`조영훈` 확정):
-  - **개발 PC**: `pj_hyundai_steam/install/`(isolated)만 사용하고 `source install/setup.bash` + `ros2 launch`로 실행한다. `PLAIF_STEAM_CONFIG_DIR` 미지정 시 자동으로 레포 `config/`(`../../config`)를 읽는다(`/etc` 미접촉).
-  - **양산 PC**: `tools/steam-build.sh`(`steam-build`)만 사용(`colcon build` 직접 금지). `/opt/ros2/plaif/`(`--merge-install`, Release)에 설치하고 `-DPLAIF_STEAM_CONFIG_DIR=/etc/plaif/pj_hyundai_steam`을 전달하며 `systemd`(`plaif-steam.service`)로 기동한다. `config/`에는 기본값만 커밋한다.
+  - *(잔여 정렬 `U10`)* `pj_hyundai_steam` `feat/vision_container`(`tools/steam-install-deps.sh`·`README.md`·`pj_hyundai_steam.repos` `main` 정렬)는 `2026-12-31` `pj_hyundai_steam` `main` (`72b87e4`)에 병합 완료했다. 잔여는 `plaif_steam_bringup` (`line_31`) launch 편입과 사내 `sw_cuda` vs `plaif_cuda` 네이밍 정리다.
+- **개발 PC vs 양산 PC 분리 · `config/`·`data/` 커밋 규칙** (`조영훈` 확정):
+  - **개발 PC**: `pj_hyundai_steam/install/`(isolated)만 사용하고 `source install/setup.bash` + `ros2 launch`로 실행한다. `PLAIF_STEAM_CONFIG_DIR` 미지정 시 자동으로 레포 `config/`(`../../config`)를, `PLAIF_STEAM_DATA_DIR` 미지정 시 레포 `data/`(`../../data`, 런타임 env 오버라이드 가능)를 읽는다(`/etc` 미접촉).
+  - **양산 PC**: `tools/steam-build.sh`(`steam-build`)만 사용(`colcon build` 직접 금지). `/opt/ros2/plaif/`(`--merge-install`, Release)에 설치하고 `-DPLAIF_STEAM_CONFIG_DIR=/etc/plaif/pj_hyundai_steam`과 `-DPLAIF_STEAM_DATA_DIR=/plaif/data`를 전달하며 `systemd`(`plaif-steam.service`)로 기동한다.
+  - **커밋 범위**: `config/`에는 기본값만 커밋하고 `data/`는 커밋하지 않는다(`pj_hyundai_steam/README.md`). 비공개 저장소 `pj_hyundai_steam`의 `config/network/*.yaml`(`plc.yaml`·`product.yaml`·`rfid.yaml`·`camera.yaml`)에는 현장·직결 장치의 기본 사설 IPv4를 기록하되, 문서에는 내부 IP를 직접 기재하지 않고 파일 경로만 참조한다. `tools/` 빌드·alias 스크립트는 통합 테스트 전까지 사용하지 않는다.
 - **기동·리로드 로그** (`조영훈` 확정): 모든 프로세스는 기동 시 읽은 설정 폴더(`PLAIF_STEAM_CONFIG_DIR`)와 **솔루션 버전**을 로그에 출력한다(런타임 리로드 시에도 로그). `plaif_coordinator`의 `CoordinatorNode`에서 `plaif::logger::Configure("vision")` 후 1회 출력한다.
 - **CMake · 라이브러리** (`조영훈`·`이창준` 확정 — `2026-12-31` A1–A4): `cmake_minimum_required(VERSION 3.20)`, `CMAKE_INSTALL_PREFIX` 강제 및 `find_package(... PATHS /opt/...)` 하드코딩을 제거한다. 공통 `cmake/*.cmake`와 루트 `CMakeLists.txt`·`package.xml`을 제거하고 5개 패키지(`plaif_vision_container`, `plaif_coordinator`, `plaif_camera`, `plaif_segmentation`, `plaif_polishing`)가 각자 자립형 `CMakeLists.txt`·`package.xml`에서 자기 실제 의존성만 `find_package`한다. 각 노드는 `<node>-core`(ROS 비의존, PIC, `PLAIF_STEAM_CONFIG_DIR` 미주입; `coordinator-core`는 `STATIC`, 나머지 3종은 구현 전 `INTERFACE`)와 `<node>-ros2`(`SHARED` 컴포넌트, `rclcpp_components_register_node(..., EXECUTOR MultiThreadedExecutor, NO_UNDEFINED_SYMBOLS)`)로 구성한다. `WITHOUT_CUDA=OFF`(기본)일 때 GPU 워커 2종(`plaif_segmentation`, `plaif_polishing`)만 `plaif_cuda 0.4.0`을 요구하며(`plaif_camera`/Zivid는 `plaif_cuda` 미사용) `plaif_coordinator`는 기동 로그 매크로에만 사용한다. `GTest`는 `BUILD_TESTING` 조건부, `-DPLAIF_VISION_BUILD_ROS2=OFF`로 ROS 없는 `core` 단독 빌드를 지원한다.
-- **launch · 브랜치 · 버전 · 저장소 보안**:
+- **launch · 브랜치 · `.repos` · 병합 · 저장소 보안**:
   - 패키지별 `launch/plaif_vision_container.launch.py`는 자기 컨테이너만 띄우고 전체 기동은 `plaif_steam_bringup`이 맡는다.
-  - `main`은 항상 빌드·동작하는 테스트 통과 코드만 유지하며 작업 브랜치(`feat/`, `dev/`), 현장 패치(`release`), 태그 고정 `.repos`로 버전을 관리한다. 라인 차이는 git이 아니라 `/etc` 설정에 둔다.
+  - **`main` 브랜치 및 직병합 기준** (`pj_hyundai_steam/README.md`, Notion `분배기 내부 인터페이스`, `ENG-2152`): `main`은 항상 빌드되고 동작하는 테스트 통과 코드만 유지하며, 테스트 없이 `main`에 병합하거나 push하지 않는다. 작업 브랜치는 `feat/`·`dev/`를 쓰고 끝나면 `main`으로 합치며, `release`는 현장 패치 전용으로 사용한다. 양산 전 개발 기간에는 별도 PR/리뷰 승인 게이트 없이 개발·mock 테스트 통과 후 `main` 직접 병합을 허용한다. 원격 push 시 의도치 않은 로컬 브랜치를 함께 push하지 않는다.
+  - **`.repos` 및 버전 관리**: 개발 기간 중 `pj_hyundai_steam.repos`는 `dev`가 아니라 각 패키지의 **`main`** 브랜치를 가리키도록 정렬한다(사전 조건: 하위 패키지 `main`이 빌드·테스트 통과 상태로 반영돼 있어야 함). 현장 배포 시에만 각 패키지에 태그를 달고 태그를 고정한 `.repos`를 커밋해 솔루션 레포에 태그를 단다. 라인 차이는 git이 아니라 `/etc` 설정에 둔다.
   - *(보안 점검 `U12`)* `PLAIF-dev/plaif_vision_container`가 현재 `private: false`(공개) 상태이므로 형제 31라인 레포(`private: true`)와 동일하게 비공개 전환 여부를 확인한다.
 
 ---
@@ -203,6 +205,8 @@
 - **`2026-12-31 13:45 KST`**: `app/main.cpp` `StubVisionController` 제거 및 `VisionControllerV1` 직연결 반영(`§2`, `§7`).
   - `app/main.cpp`에서 임시 `StubVisionController`를 삭제하고 `VisionControllerV1(std::make_shared<FrameManagerV1>(), nullptr, nullptr, nullptr)`를 `VisionEndpointRos2`에 직접 주입.
   - `VisionControllerV1`([vision-controller-v1.h](../node/coordinator/core/vision-controller/vision-controller-v1.h), [vision-controller-v1.cpp](../node/coordinator/core/vision-controller/vision-controller-v1.cpp))의 빈 본문 UB를 제거하고 `mtx_`·`enum class State`(`kUninitialized`/`kIdle`/`kReserved`) 기반 최소 구현(`Initialize()` `true`, `TryAcceptGoal()` 단일 예약, `StartGoal()` `C1` 해제 후 `error_code = 43` `vision_not_initialized` 인라인 반환 + `plaif_logger` 경고 로깅, `Deinitialize()` `FrameManagerV1::Deinitialize()` 연동·상태 변화 없음 보장, `CancelGoal()` `false`)을 반영하고 `P0-A` `A13`·`U16`을 동기화.
+- **`2026-12-31 13:52 KST`**: `pj_hyundai_steam` 레포 운영 정책 보강 및 병합 현황 동기화(`§7`, `open-items.md` `U6`·`U10`).
+  - 개발 기간 `.repos` 각 패키지 `main` 고정 규칙(Notion `분배기 내부 인터페이스`), 양산 전 개발 기간 PR 승인 게이트 없는 테스트 통과 후 `main` 직병합·로컬 브랜치 일괄 push 금지·`tools/` 통합 테스트 전 미사용, `data/` 미커밋 및 비공개 레포 `config/network/*.yaml` 장치 사설 IP 기재 관행을 `§7`에 명시하고, `pj_hyundai_steam` `main` (`72b87e4`) 병합 완료를 `§7`·`U6`·`U10`에 반영.
 - **`2026-12-31` (A1–A4)**: 단일 루트 패키지 + 수동 컴포지션(`app/main.cpp`)을 **단일 레포 5패키지 + 표준 `rclcpp_components::component_container_mt` 컴포지션**으로 전환(`§2`, `§7`, `doc/ARCHITECTURE.md`, `doc/open-items.md` `U6`·`U16`).
   - 패키지 분할(A1): `container/`(`plaif_vision_container`), `node/coordinator/`(`plaif_coordinator`), `node/camera/`(`plaif_camera`), `node/segmentation/`(`plaif_segmentation`), `node/polishing/`(`plaif_polishing`) — `.repos` 변경 없음, `node/polishing/core/*` WIP 보존.
   - 호스트 전환(A2): `app/main.cpp` 제거, `CoordinatorNode`에 `plaif::logger::Configure("vision")`·기동/종료 로그 및 `flush()`+`spdlog::shutdown()`(`dlclose` UAF 방지) 이관, `P0-A` A9·A10·A13을 `component_container_mt` + `/ComponentManager/_container/load_node` 검증으로 갱신.
