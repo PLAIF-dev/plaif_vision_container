@@ -1,0 +1,4 @@
+string seat_id
+FrameHandle capture_handle
+---
+uint8 error_code

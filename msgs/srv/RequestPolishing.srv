@@ -1,0 +1,6 @@
+plaif_steam_msgs/SeatInfo seat
+FrameHandle capture_handle
+FrameHandle mask_handle
+---
+uint8 error_code
+plaif_steam_msgs/CellRoute[] routes
