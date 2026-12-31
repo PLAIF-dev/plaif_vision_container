@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>plaif_vision_container</name>
+  <version>0.1.0</version>
+  <description>31-line single-process ROS 2 composable vision container launch and integration tests</description>
+  <maintainer email="cjlee@plaif.com">cjlee</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>plaif_camera</depend>
+  <depend>plaif_coordinator</depend>
+  <depend>plaif_polishing</depend>
+  <depend>plaif_segmentation</depend>
+  <depend>rclcpp_components</depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>composition_interfaces</test_depend>
+  <test_depend>libgtest-dev</test_depend>
+  <test_depend>plaif_steam_msgs</test_depend>
+  <test_depend>rclcpp</test_depend>
+  <test_depend>rclcpp_action</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

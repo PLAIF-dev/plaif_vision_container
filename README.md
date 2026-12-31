@@ -1,17 +1,29 @@
 # plaif_vision_container
 
-31라인 분배기용 단일 프로세스 ROS 2 비전 컨테이너(`vision_container_node`, `app/main.cpp` 수동 컴포지션) 패키지.
-현재 단계에서는 **의존성 구성(`CMakeLists.txt`, `cmake/`, `package.xml`)**, **단일 프로세스 4노드 진입점([app/main.cpp](app/main.cpp)) 및 런치 구성([plaif_vision_container.launch.py](launch/plaif_vision_container.launch.py))**, **`coordinator` 코어·ROS 2 인터페이스 골격(`node/coordinator/core/`, `node/coordinator/ros2/`)**, 그리고 **사내 확정 결정 문서([doc/decisions.md](doc/decisions.md))**를 유지한다(카메라·세그멘테이션·폴리싱 세부 규약 및 구현 진행 중).
+31라인 분배기용 단일 저장소 · 5패키지 ROS 2 `rclcpp_components` 비전 컨테이너 레포.
+기능별 독립 패키지로 `CMakeLists.txt`·`package.xml`을 분리하고, 실행 시점에 표준 `rclcpp_components::component_container_mt` 단일 프로세스로 4개 `ComposableNode`를 묶어 `use_intra_process_comms=true`로 구동한다.
+
+## 패키지 구성 (1 repo · 5 packages)
+
+| 경로 | 패키지명 | 역할 |
+| --- | --- | --- |
+| `container/` | `plaif_vision_container` | `component_container_mt` 실행 launch([plaif_vision_container.launch.py](container/launch/plaif_vision_container.launch.py)) 및 컴포지션 통합 테스트(`P0-A` A9·A10·A13) |
+| `node/coordinator/` | `plaif_coordinator` | `CoordinatorNode` (`plaif::logger::Configure("vision")`, 기동·종료 로그, `VisionEndpointRos2`, `VisionControllerV1`, `FrameManagerV1`) 및 단위·액션 서버 테스트 |
+| `node/camera/` | `plaif_camera` | `CameraNode` (Zivid) 컴포넌트 스켈레톤 (`plaif_cuda` 미사용) |
+| `node/segmentation/` | `plaif_segmentation` | `SegmentationNode` 컴포넌트 스켈레톤 (`plaif_cuda` 조건부 의존) |
+| `node/polishing/` | `plaif_polishing` | `PolishingNode` 컴포넌트 스켈레톤 (`plaif_cuda` 조건부 의존) |
+
+루트 `CMakeLists.txt`와 `package.xml`은 두지 않아 `colcon`이 5개 패키지를 자동 탐색한다. 각 패키지는 자기 의존성만 직접 `find_package`한다.
 
 ## 빌드 (`pj_hyundai_steam` 정책)
 
-사내 외부 의존성 3종(`plaif_cuda`, `plaif_logger`, `plaif_steam_msgs`)을 `pj_hyundai_steam.repos`로 함께 받아 `colcon build`로 일괄 빌드한다(`ENG-2046`, `pj_hyundai_steam` `feat/vision_container`). 기본 빌드는 `plaif_cuda`(CUDA Toolkit `13.2.2` 정확 고정)를 필수로 요구한다. 개발 PC에서는 옵션 없이 `colcon build` 하면 `PLAIF_STEAM_CONFIG_DIR`이 자동으로 `pj_hyundai_steam/config`를 가리키며, 양산 PC에서는 `tools/steam-build.sh`가 `/etc/plaif/pj_hyundai_steam`을 전달한다.
+사내 외부 의존성(`plaif_cuda`, `plaif_logger`, `plaif_steam_msgs`)을 `pj_hyundai_steam.repos`로 함께 받아 `colcon build`로 일괄 빌드한다(`ENG-2046`). 기본 빌드는 GPU 워커 패키지(`plaif_segmentation`, `plaif_polishing`)에서 `plaif_cuda`(CUDA Toolkit `13.2.2` 정확 고정)를 필수로 요구한다(`plaif_camera`/Zivid는 `plaif_cuda` 미사용). 개발 PC에서는 옵션 없이 빌드하면 `PLAIF_STEAM_CONFIG_DIR`이 자동으로 `pj_hyundai_steam/config`를, `PLAIF_STEAM_DATA_DIR`이 `pj_hyundai_steam/data`를 가리키며, 양산 PC에서는 `tools/steam-build.sh`가 `/etc/plaif/pj_hyundai_steam`과 `/plaif/data`를 전달한다.
 
 ```bash
 cd pj_hyundai_steam
 mkdir -p src
 vcs import src < pj_hyundai_steam.repos
-colcon build
+colcon build --packages-up-to plaif_vision_container
 source install/setup.bash
 ros2 launch plaif_vision_container plaif_vision_container.launch.py
 ```
@@ -22,8 +34,12 @@ CUDA가 없는 개발 PC에서 비전 컨테이너 기동·액션서버·로그�
 colcon build --packages-ignore plaif_cuda --cmake-args -DWITHOUT_CUDA=ON
 ```
 
-`package.xml` 사내 의존 패키지:
-`plaif_cuda`, `plaif_logger`, `plaif_steam_msgs` → `plaif_vision_container`.
+ROS 2 없이 `plaif_coordinator` 코어 로직과 단위 테스트만 단독 빌드할 수 있다.
+
+```bash
+cmake -S node/coordinator -B build-core -DPLAIF_VISION_BUILD_ROS2=OFF
+cmake --build build-core -j 4
+```
 
 ## 문서
 

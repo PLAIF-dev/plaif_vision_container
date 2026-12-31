@@ -1,0 +1,68 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(plaif_camera VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+if(NOT PLAIF_STEAM_CONFIG_DIR)
+  get_filename_component(PLAIF_STEAM_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../config" ABSOLUTE)
+endif()
+
+if(NOT PLAIF_STEAM_DATA_DIR)
+  get_filename_component(PLAIF_STEAM_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../data" ABSOLUTE)
+endif()
+
+option(PLAIF_VISION_BUILD_ROS2 "Build ROS 2 composable node and ament package hooks" ON)
+
+add_library(camera-core INTERFACE)
+add_library(plaif::camera-core ALIAS camera-core)
+target_include_directories(camera-core
+  INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/core>
+)
+
+if(PLAIF_VISION_BUILD_ROS2)
+  find_package(ament_cmake REQUIRED)
+  find_package(rclcpp REQUIRED)
+  find_package(rclcpp_components REQUIRED)
+
+  add_library(camera-ros2 SHARED
+    ros2/camera-node/camera-node.cpp
+  )
+  add_library(plaif::camera-ros2 ALIAS camera-ros2)
+  target_include_directories(camera-ros2
+    PUBLIC
+      $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ros2>
+  )
+  target_compile_options(camera-ros2 PRIVATE -Wall -Wextra -Wpedantic)
+  target_link_libraries(camera-ros2
+    PUBLIC
+      plaif::camera-core
+      rclcpp::rclcpp
+    PRIVATE
+      rclcpp_components::component
+  )
+
+  include(CheckCXXCompilerFlag)
+  rclcpp_components_register_node(camera-ros2
+    PLUGIN "vision::ros2::CameraNode"
+    EXECUTABLE camera_node
+    EXECUTOR MultiThreadedExecutor
+    NO_UNDEFINED_SYMBOLS
+  )
+
+  install(TARGETS camera-ros2
+    ARCHIVE DESTINATION lib
+    LIBRARY DESTINATION lib
+    RUNTIME DESTINATION bin
+  )
+
+  ament_package()
+endif()

@@ -1,0 +1,12 @@
+# P0-A Test Plan (`plaif_vision_container` `component_container_mt` Composition)
+
+표준 `rclcpp_components::component_container_mt` 프로세스에 4개 ComposableNode(`plaif_coordinator`, `plaif_camera`, `plaif_segmentation`, `plaif_polishing`)를 동적 로드하여 기동·로거·노드 노출·`RequestRoute.action`·종료 계약을 검증한다. `coordinator-core` 단위 계약 테스트(`A1`–`A8`, `A11`–`A12`)는 [node/coordinator/test/p0-a/plan.md](../../../node/coordinator/test/p0-a/plan.md)에 있다.
+
+- **로거 초기화 명시 (§19)**:
+  - `vision-container-process-test`: 테스트 바이너리 자체는 로거 미초기화; 자식 프로세스 `component_container_mt` 내 `CoordinatorNode`가 격리된 `PLAIF_LOG_DIR`에 `plaif::logger::Configure("vision")`를 프로세스당 1회 초기화하고 소멸 시 `flush()` + `spdlog::shutdown()`으로 정리한다.
+
+| ID | 테스트 | Given/When/Then | 레벨 (U/I/H) | 근거 | 상태 (가능/차단) |
+| --- | --- | --- | --- | --- | --- |
+| A9 | `VisionContainerProcessTest, LogsVersionAndConfigDirOnceAndExitsCleanlyOnSigint` | Given 격리 `PLAIF_LOG_DIR`과 `ROS_DOMAIN_ID`로 `component_container_mt` 기동 후 `/ComponentManager/_container/load_node`로 4개 컴포넌트를 `use_intra_process_comms=true`로 로드 / When 기동 로그 생성 후 `SIGINT` 전송 / Then 종료 코드 `0`으로 정상 종료하고 `vision.log`에 `version 0.1.0`과 `PLAIF_STEAM_CONFIG_DIR` 시작 로그가 정확히 1회, 종료 로그가 1회 기록된다 | I | `coordinator-node.cpp`, `plaif_vision_container.launch.py`, `pj_hyundai_steam/README.md:176` | 가능 |
+| A10 | `VisionContainerProcessTest, RegistersAllFourVisionNodesInSingleProcess` | Given 격리 `ROS_DOMAIN_ID`로 `component_container_mt` 단일 프로세스 기동 후 4개 컴포넌트 로드 / When 동일 도메인 observer 노드로 노드 목록 조회 후 `SIGINT` 전송 / Then `/camera_node`, `/coordinator_node`, `/polishing_node`, `/segmentation_node` 4개 노드가 모두 노출되고 종료 코드 `0`으로 종료한다 | I | `plaif_vision_container.launch.py`, `ENG-2046`, `ENG-2158` | 가능 |
+| A13 | `VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger` | Given 격리 `PLAIF_LOG_DIR`과 `ROS_DOMAIN_ID`로 `component_container_mt` 기동 후 4개 컴포넌트 로드(`-DWITHOUT_CUDA=ON/OFF` 공통, `CoordinatorNode`가 `VisionControllerV1(FrameManagerV1, nullptr×3)` 연결) / When `camera/request_route` Action 서버에 `SEAT-P0A-A13` 요청을 보내고 `SIGINT`로 종료 / Then `ResultCode::SUCCEEDED`·`error_code == 43`(`vision_not_initialized`)·빈 `routes`를 반환하고 종료 코드 `0`이며, `vision.log`에 `cuda on/off`·`action server 시작`·`goal 수락`·`VisionControllerV1 요청 처리 불가`·`goal 완료 (에러)`·`action server 중지 완료`가 기록된다 *(주의: `Reentrant` 수락 직후 즉시 `GetResult` 등록 경합은 `doc/open-items.md` `U14` 수용 범위)* | I | `coordinator-node.cpp`, `vision-controller-v1.cpp`, `vision-endpoint-ros2.cpp`, `vision_error_codes.yaml:137`, `doc/open-items.md` (`U14`, `U16`) | 가능 |
