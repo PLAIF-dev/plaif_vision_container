@@ -11,6 +11,8 @@ class Node;
 
 namespace vision::ros2 {
 
+struct PolishingClientRos2Impl;
+
 class PolishingClientRos2 final : public IPolishingClient {
  public:
   PolishingClientRos2(rclcpp::Node&                          node,
@@ -22,12 +24,10 @@ class PolishingClientRos2 final : public IPolishingClient {
   PolishingClientRos2(PolishingClientRos2&&)                         = delete;
   auto operator=(PolishingClientRos2&&) -> PolishingClientRos2&      = delete;
 
-  auto RequestPolishing(const PolishingRequest& req,
-                        ResponseCallback        on_resp) -> bool override;
+  [[nodiscard]] auto RequestPolishing(const PolishingRequest& req) -> ClientResponse<PolishingResponse> override;
 
  private:
-  struct Impl;
-  std::unique_ptr<Impl> impl_;
+  std::shared_ptr<PolishingClientRos2Impl> impl_;
 };
 
 } // namespace vision::ros2

@@ -40,8 +40,22 @@ if(PLAIF_VISION_BUILD_ROS2)
   find_package(ament_cmake REQUIRED)
   find_package(rclcpp REQUIRED)
   find_package(rclcpp_components REQUIRED)
+  find_package(spdlog 1.12.0 REQUIRED)
+  find_package(plaif_logger 0.1.0 REQUIRED)
+  if(NOT TARGET plaif_logger::plaif_logger)
+    message(FATAL_ERROR "plaif_logger package does not provide plaif_logger::plaif_logger")
+  endif()
+  find_package(plaif_steam_msgs 0.1.0 REQUIRED)
+  if(NOT TARGET plaif_steam_msgs::plaif_steam_msgs)
+    message(FATAL_ERROR "plaif_steam_msgs package does not provide plaif_steam_msgs::plaif_steam_msgs")
+  endif()
+  find_package(plaif_vision_msgs 0.1.0 REQUIRED)
+  if(NOT TARGET plaif_vision_msgs::plaif_vision_msgs)
+    message(FATAL_ERROR "plaif_vision_msgs package does not provide plaif_vision_msgs::plaif_vision_msgs")
+  endif()
 
   add_library(polishing-ros2 SHARED
+    ros2/polishing-endpoint/polishing-endpoint-ros2.cpp
     ros2/polishing-node/polishing-node.cpp
   )
   add_library(plaif::polishing-ros2 ALIAS polishing-ros2)
@@ -55,6 +69,9 @@ if(PLAIF_VISION_BUILD_ROS2)
       plaif::polishing-core
       rclcpp::rclcpp
     PRIVATE
+      plaif_logger::plaif_logger
+      plaif_steam_msgs::plaif_steam_msgs
+      plaif_vision_msgs::plaif_vision_msgs
       rclcpp_components::component
   )
 

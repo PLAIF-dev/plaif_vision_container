@@ -62,8 +62,15 @@ if(PLAIF_VISION_BUILD_ROS2)
   if(NOT TARGET plaif_steam_msgs::plaif_steam_msgs)
     message(FATAL_ERROR "plaif_steam_msgs package does not provide plaif_steam_msgs::plaif_steam_msgs")
   endif()
+  find_package(plaif_vision_msgs 0.1.0 REQUIRED)
+  if(NOT TARGET plaif_vision_msgs::plaif_vision_msgs)
+    message(FATAL_ERROR "plaif_vision_msgs package does not provide plaif_vision_msgs::plaif_vision_msgs")
+  endif()
 
   add_library(coordinator-ros2 SHARED
+    ros2/client/camera-client-ros2.cpp
+    ros2/client/segmentation-client-ros2.cpp
+    ros2/client/polishing-client-ros2.cpp
     ros2/vision-endpoint/vision-endpoint-ros2.cpp
     ros2/coordinator-node/coordinator-node.cpp
   )
@@ -88,6 +95,7 @@ if(PLAIF_VISION_BUILD_ROS2)
       rclcpp_action::rclcpp_action
       rclcpp_components::component
       plaif_steam_msgs::plaif_steam_msgs
+      plaif_vision_msgs::plaif_vision_msgs
   )
 
   include(CheckCXXCompilerFlag)

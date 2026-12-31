@@ -16,19 +16,39 @@
 namespace vision::ros2 {
 
 CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions& options)
-    : CoordinatorNode(
-          options,
-          std::make_unique<vision::VisionControllerV1>(
-              std::make_shared<vision::FrameManagerV1>(),
-              nullptr,
-              nullptr,
-              nullptr)) {}
+    : rclcpp::Node("coordinator_node", options) {
+  plaif::logger::Configure("vision");
+
+  client_cb_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
+  cam_client_      = std::make_shared<CameraClientRos2>(*this, client_cb_group_);
+  seg_client_      = std::make_shared<SegmentationClientRos2>(*this, client_cb_group_);
+  polish_client_   = std::make_shared<PolishingClientRos2>(*this, client_cb_group_);
+
+  StartEndpoint(std::make_unique<vision::VisionControllerV1>(
+      std::make_shared<vision::FrameManagerV1>(),
+      cam_client_,
+      seg_client_,
+      polish_client_));
+}
 
 CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions&         options,
                                  std::unique_ptr<IVisionController> ctrl)
     : rclcpp::Node("coordinator_node", options) {
   plaif::logger::Configure("vision");
+  StartEndpoint(std::move(ctrl));
+}
 
+CoordinatorNode::~CoordinatorNode() {
+  endpoint_.reset();
+  polish_client_.reset();
+  seg_client_.reset();
+  cam_client_.reset();
+  client_cb_group_.reset();
+  LogInfo("Vision Container 종료");
+  ShutdownPlaifLogger();
+}
+
+auto CoordinatorNode::StartEndpoint(std::unique_ptr<IVisionController> ctrl) -> void {
   try {
     endpoint_ = std::make_unique<VisionEndpointRos2>(
         *this,
@@ -37,6 +57,10 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions&         options,
   } catch (const std::exception& e) {
     LogError("Vision Container 시작 실패 : {}", e.what());
     endpoint_.reset();
+    polish_client_.reset();
+    seg_client_.reset();
+    cam_client_.reset();
+    client_cb_group_.reset();
     ShutdownPlaifLogger();
     std::_Exit(1);
   }
@@ -44,6 +68,10 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions&         options,
   if (!endpoint_->Start()) {
     LogError("Vision Container 시작 실패 : action server 시작 실패");
     endpoint_.reset();
+    polish_client_.reset();
+    seg_client_.reset();
+    cam_client_.reset();
+    client_cb_group_.reset();
     ShutdownPlaifLogger();
     std::_Exit(1);
   }
@@ -59,12 +87,6 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions&         options,
           PLAIF_STEAM_CONFIG_DIR,
           data_dir,
           kCudaMode);
-}
-
-CoordinatorNode::~CoordinatorNode() {
-  endpoint_.reset();
-  LogInfo("Vision Container 종료");
-  ShutdownPlaifLogger();
 }
 
 auto CoordinatorNode::ShutdownPlaifLogger() -> void {

@@ -12,6 +12,8 @@ class Node;
 
 namespace vision::ros2 {
 
+struct SegmentationClientRos2Impl;
+
 class SegmentationClientRos2 final : public ISegmentationClient {
  public:
   SegmentationClientRos2(rclcpp::Node&                          node,
@@ -26,12 +28,10 @@ class SegmentationClientRos2 final : public ISegmentationClient {
   [[nodiscard]] auto QueryPayloadSize(const MaskPayloadSizeRequest& req,
                                       std::int64_t                  timeout_ms) -> ClientResponse<MaskPayloadSizeResponse> override;
 
-  auto RequestSegmentation(const SegmentationRequest& req,
-                           ResponseCallback           on_resp) -> bool override;
+  [[nodiscard]] auto RequestSegmentation(const SegmentationRequest& req) -> ClientResponse<SegmentationResponse> override;
 
  private:
-  struct Impl;
-  std::unique_ptr<Impl> impl_;
+  std::shared_ptr<SegmentationClientRos2Impl> impl_;
 };
 
 } // namespace vision::ros2

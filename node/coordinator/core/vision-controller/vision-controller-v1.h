@@ -1,13 +1,17 @@
 #pragma once
 
-#include <cstdint>
 #include <memory>
 #include <mutex>
 
 #include "camera-client.h"
+#include "capture.h"
+#include "client-response.h"
 #include "frame-manager.h"
 #include "polishing-client.h"
+#include "polishing.h"
+#include "seat-info.h"
 #include "segmentation-client.h"
+#include "segmentation.h"
 #include "vision-controller.h"
 
 namespace vision {
@@ -18,7 +22,7 @@ class VisionControllerV1 final : public IVisionController {
                      std::shared_ptr<ICameraClient>       cam_client,
                      std::shared_ptr<ISegmentationClient> seg_client,
                      std::shared_ptr<IPolishingClient>    polish_client);
-  ~VisionControllerV1() override;
+  ~VisionControllerV1() override = default;
 
   VisionControllerV1(const VisionControllerV1&)                    = delete;
   auto operator=(const VisionControllerV1&) -> VisionControllerV1& = delete;
@@ -37,24 +41,16 @@ class VisionControllerV1 final : public IVisionController {
 
   auto CancelGoal(GoalId goal_id) -> bool override;
 
+  auto RunCameraStage(const CaptureRequest& req) -> ClientResponse<CaptureResponse>;
+  auto RunSegmentationStage(const SegmentationRequest& req) -> ClientResponse<SegmentationResponse>;
+  auto RunPolishingStage(const PolishingRequest& req) -> ClientResponse<PolishingResponse>;
+
  private:
-  static constexpr std::uint8_t kErrVisionNotInitialized = 43u;
-
-  enum class State : std::uint8_t {
-    kUninitialized = 0,
-    kIdle          = 1,
-    kReserved      = 2,
-  };
-
-  std::shared_ptr<IFrameManager> frame_mgr_;
-
   std::shared_ptr<ICameraClient>       cam_client_;
   std::shared_ptr<ISegmentationClient> seg_client_;
   std::shared_ptr<IPolishingClient>    polish_client_;
 
   std::mutex mtx_;
-  State      state_{State::kUninitialized};
-  GoalId     active_goal_id_{0};
   SeatInfo   active_seat_;
 };
 

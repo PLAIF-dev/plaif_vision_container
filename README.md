@@ -1,19 +1,20 @@
 # plaif_vision_container
 
-31라인 분배기용 단일 저장소 · 5패키지 ROS 2 `rclcpp_components` 비전 컨테이너 레포.
+31라인 분배기용 단일 저장소 · 6패키지 ROS 2 `rclcpp_components` 비전 컨테이너 레포.
 기능별 독립 패키지로 `CMakeLists.txt`·`package.xml`을 분리하고, 실행 시점에 표준 `rclcpp_components::component_container_mt` 단일 프로세스로 4개 `ComposableNode`를 묶어 `use_intra_process_comms=true`로 구동한다.
 
-## 패키지 구성 (1 repo · 5 packages)
+## 패키지 구성 (1 repo · 6 packages)
 
 | 경로 | 패키지명 | 역할 |
 | --- | --- | --- |
+| `msgs/` | `plaif_vision_msgs` | 컨테이너 내부 노드 간 `.msg`/`.srv` 정의 (`FrameHandle`, `QueryPayloadSize`, `RequestCapture`, `RequestSegmentation`, `RequestPolishing`) |
 | `container/` | `plaif_vision_container` | `component_container_mt` 실행 launch([plaif_vision_container.launch.py](container/launch/plaif_vision_container.launch.py)) 및 컴포지션 통합 테스트(`P0-A` A9·A10·A13) |
-| `node/coordinator/` | `plaif_coordinator` | `CoordinatorNode` (`plaif::logger::Configure("vision")`, 기동·종료 로그, `VisionEndpointRos2`, `VisionControllerV1`, `FrameManagerV1`) 및 단위·액션 서버 테스트 |
-| `node/camera/` | `plaif_camera` | `CameraNode` (Zivid) 컴포넌트 스켈레톤 (`plaif_cuda` 미사용) |
-| `node/segmentation/` | `plaif_segmentation` | `SegmentationNode` 컴포넌트 스켈레톤 (`plaif_cuda` 조건부 의존) |
-| `node/polishing/` | `plaif_polishing` | `PolishingNode` 컴포넌트 스켈레톤 (`plaif_cuda` 조건부 의존) |
+| `node/coordinator/` | `plaif_coordinator` | `CoordinatorNode` (`plaif::logger::Configure("vision")`, 기동·종료 로그, `VisionEndpointRos2`, `VisionControllerV1`, `FrameManagerV1`, 내부 ROS 2 클라이언트 3종) 및 단위·액션 서버 테스트 |
+| `node/camera/` | `plaif_camera` | `CameraNode` (Zivid) 컴포넌트 및 서비스 서버 (`vision/camera/{query_payload_size,capture}`, `plaif_cuda` 미사용) |
+| `node/segmentation/` | `plaif_segmentation` | `SegmentationNode` 컴포넌트 및 서비스 서버 (`vision/segmentation/{query_payload_size,segment}`, `plaif_cuda` 조건부 의존) |
+| `node/polishing/` | `plaif_polishing` | `PolishingNode` 컴포넌트 및 서비스 서버 (`vision/polishing/plan`, `plaif_cuda` 조건부 의존) |
 
-루트 `CMakeLists.txt`와 `package.xml`은 두지 않아 `colcon`이 5개 패키지를 자동 탐색한다. 각 패키지는 자기 의존성만 직접 `find_package`한다.
+루트 `CMakeLists.txt`와 `package.xml`은 두지 않아 `colcon`이 6개 패키지를 자동 탐색한다. 각 패키지는 자기 의존성만 직접 `find_package`한다.
 
 ## 빌드 (`pj_hyundai_steam` 정책)
 

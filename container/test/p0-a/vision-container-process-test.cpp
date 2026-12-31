@@ -403,8 +403,23 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   const auto wrapped = res_future.get();
   EXPECT_EQ(wrapped.code, rclcpp_action::ResultCode::SUCCEEDED);
   ASSERT_NE(wrapped.result, nullptr);
-  EXPECT_EQ(wrapped.result->error_code, 43u);
-  EXPECT_TRUE(wrapped.result->routes.empty());
+  EXPECT_EQ(wrapped.result->error_code, 0u);
+  ASSERT_EQ(wrapped.result->routes.size(), 2u);
+  EXPECT_EQ(wrapped.result->routes[0].cell, "robot_1");
+  EXPECT_EQ(wrapped.result->routes[1].cell, "robot_2");
+
+  const std::string goal_done_line = "goal 완료 : goal_id 1, error_code 0, routes 2";
+  bool              goal_logged    = false;
+  const auto        log_deadline   = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
+  while (std::chrono::steady_clock::now() < log_deadline) {
+    const auto live_log = FindVisionLogFile(log_dir.Path());
+    if (live_log.has_value() && ReadAllText(*live_log).find(goal_done_line) != std::string::npos) {
+      goal_logged = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  ASSERT_TRUE(goal_logged);
 
   const std::optional<int> exit_code = proc.StopWithSigint(4000);
   ASSERT_TRUE(exit_code.has_value());
@@ -417,8 +432,18 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   EXPECT_NE(content.find(expected_cuda), std::string::npos);
   EXPECT_NE(content.find("action server 시작 : camera/request_route"), std::string::npos);
   EXPECT_NE(content.find("goal 수락 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
-  EXPECT_NE(content.find("VisionControllerV1 요청 처리 불가 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
-  EXPECT_NE(content.find("goal 완료 (에러) : goal_id 1, error_code 43, routes 0"), std::string::npos);
+  const auto fb1 = content.find("feedback 발행 : goal_id 1, stage 1");
+  const auto fb2 = content.find("feedback 발행 : goal_id 1, stage 2");
+  const auto fb3 = content.find("feedback 발행 : goal_id 1, stage 3");
+  EXPECT_NE(fb1, std::string::npos);
+  EXPECT_NE(fb2, std::string::npos);
+  EXPECT_NE(fb3, std::string::npos);
+  EXPECT_LT(fb1, fb2);
+  EXPECT_LT(fb2, fb3);
+  EXPECT_NE(content.find("camera 촬영 요청 수신 : seat_id SEAT-P0A-A13"), std::string::npos);
+  EXPECT_NE(content.find("segmentation 검출 요청 수신 : seat_id SEAT-P0A-A13"), std::string::npos);
+  EXPECT_NE(content.find("polishing 경로 요청 수신 : seat_id SEAT-P0A-A13"), std::string::npos);
+  EXPECT_NE(content.find(goal_done_line), std::string::npos);
   EXPECT_NE(content.find("action server 중지 완료 : camera/request_route"), std::string::npos);
 }
 

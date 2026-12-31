@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -39,13 +38,9 @@ class FakeCameraClient final : public ICameraClient {
     return size_resp_;
   }
 
-  auto RequestCapture(const CaptureRequest& req,
-                      ResponseCallback      on_resp) -> bool override {
+  auto RequestCapture(const CaptureRequest& req) -> ClientResponse<CaptureResponse> override {
     last_req_ = req;
-    if (on_resp) {
-      on_resp(next_resp_);
-    }
-    return true;
+    return next_resp_;
   }
 
   auto LastRequest() const -> const std::optional<CaptureRequest>& { return last_req_; }
@@ -72,13 +67,9 @@ class FakeSegmentationClient final : public ISegmentationClient {
     return size_resp_;
   }
 
-  auto RequestSegmentation(const SegmentationRequest& req,
-                           ResponseCallback           on_resp) -> bool override {
+  auto RequestSegmentation(const SegmentationRequest& req) -> ClientResponse<SegmentationResponse> override {
     last_req_ = req;
-    if (on_resp) {
-      on_resp(next_resp_);
-    }
-    return true;
+    return next_resp_;
   }
 
   auto LastRequest() const -> const std::optional<SegmentationRequest>& { return last_req_; }
@@ -96,13 +87,9 @@ class FakePolishingClient final : public IPolishingClient {
   explicit FakePolishingClient(ClientResponse<PolishingResponse> resp)
       : next_resp_(std::move(resp)) {}
 
-  auto RequestPolishing(const PolishingRequest& req,
-                        ResponseCallback        on_resp) -> bool override {
+  auto RequestPolishing(const PolishingRequest& req) -> ClientResponse<PolishingResponse> override {
     last_req_ = req;
-    if (on_resp) {
-      on_resp(next_resp_);
-    }
-    return true;
+    return next_resp_;
   }
 
   auto LastRequest() const -> const std::optional<PolishingRequest>& { return last_req_; }
@@ -163,22 +150,19 @@ TEST(RequestRouteContractTest,
 
 // test/p0-a/plan.md P0-A A4
 TEST(ClientReqRespContractTest,
-     CameraClientDispatchesSeatIdAndInvokesCallback) {
+     CameraClientDispatchesSeatIdAndReturnsResponse) {
   auto                           fake   = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kOk, CaptureResponse{0u}});
   std::shared_ptr<ICameraClient> client = fake;
 
-  std::optional<ClientResponse<CaptureResponse>> received;
-  const bool                                     dispatched = client->RequestCapture(CaptureRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}}, [&received](ClientResponse<CaptureResponse> resp) { received = std::move(resp); });
+  const auto received = client->RequestCapture(CaptureRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}});
 
-  EXPECT_TRUE(dispatched);
   ASSERT_TRUE(fake->LastRequest().has_value());
   EXPECT_EQ(fake->LastRequest()->seat_id, "SEAT000000001");
   EXPECT_EQ(fake->LastRequest()->capture_handle.addr, 0x1000u);
   EXPECT_EQ(fake->LastRequest()->capture_handle.bytes, 64u);
-  ASSERT_TRUE(received.has_value());
-  EXPECT_EQ(received->status, ResponseStatus::kOk);
-  ASSERT_TRUE(received->resp.has_value());
-  EXPECT_EQ(received->resp->err_code, 0u);
+  EXPECT_EQ(received.status, ResponseStatus::kOk);
+  ASSERT_TRUE(received.resp.has_value());
+  EXPECT_EQ(received.resp->err_code, 0u);
 }
 
 // test/p0-a/plan.md P0-A A5
@@ -187,21 +171,17 @@ TEST(ClientReqRespContractTest,
   auto                                 fake   = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kOk, SegmentationResponse{0u}});
   std::shared_ptr<ISegmentationClient> client = fake;
 
-  std::optional<ClientResponse<SegmentationResponse>> received;
-  const bool                                          dispatched = client->RequestSegmentation(SegmentationRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}, MaskHandle{0x2000u, 32u}},
-                                                      [&received](ClientResponse<SegmentationResponse> resp) { received = std::move(resp); });
+  const auto received = client->RequestSegmentation(SegmentationRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}, MaskHandle{0x2000u, 32u}});
 
-  EXPECT_TRUE(dispatched);
   ASSERT_TRUE(fake->LastRequest().has_value());
   EXPECT_EQ(fake->LastRequest()->seat_id, "SEAT000000001");
   EXPECT_EQ(fake->LastRequest()->capture_handle.addr, 0x1000u);
   EXPECT_EQ(fake->LastRequest()->capture_handle.bytes, 64u);
   EXPECT_EQ(fake->LastRequest()->mask_handle.addr, 0x2000u);
   EXPECT_EQ(fake->LastRequest()->mask_handle.bytes, 32u);
-  ASSERT_TRUE(received.has_value());
-  EXPECT_EQ(received->status, ResponseStatus::kOk);
-  ASSERT_TRUE(received->resp.has_value());
-  EXPECT_EQ(received->resp->err_code, 0u);
+  EXPECT_EQ(received.status, ResponseStatus::kOk);
+  ASSERT_TRUE(received.resp.has_value());
+  EXPECT_EQ(received.resp->err_code, 0u);
 }
 
 // test/p0-a/plan.md P0-A A6
@@ -219,24 +199,21 @@ TEST(ClientReqRespContractTest,
   });
   std::shared_ptr<IPolishingClient> client = fake;
 
-  const SeatInfo                                   seat{"SEAT000000001", 1u, 2u, 1u, 3u};
-  std::optional<ClientResponse<PolishingResponse>> received;
-  const bool                                       dispatched = client->RequestPolishing(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}}, [&received](ClientResponse<PolishingResponse> resp) { received = std::move(resp); });
+  const SeatInfo seat{"SEAT000000001", 1u, 2u, 1u, 3u};
+  const auto     received = client->RequestPolishing(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}});
 
-  EXPECT_TRUE(dispatched);
   ASSERT_TRUE(fake->LastRequest().has_value());
   EXPECT_EQ(fake->LastRequest()->seat.seat_id, "SEAT000000001");
   EXPECT_EQ(fake->LastRequest()->seat.model, 1u);
   EXPECT_EQ(fake->LastRequest()->seat.drive_type, 2u);
   EXPECT_EQ(fake->LastRequest()->seat.side, 1u);
   EXPECT_EQ(fake->LastRequest()->seat.material, 3u);
-  ASSERT_TRUE(received.has_value());
-  EXPECT_EQ(received->status, ResponseStatus::kOk);
-  ASSERT_TRUE(received->resp.has_value());
-  EXPECT_EQ(received->resp->err_code, 0u);
-  ASSERT_EQ(received->resp->routes.size(), 2u);
-  EXPECT_EQ(received->resp->routes[0].cell, "robot_1");
-  EXPECT_EQ(received->resp->routes[1].cell, "robot_2");
+  EXPECT_EQ(received.status, ResponseStatus::kOk);
+  ASSERT_TRUE(received.resp.has_value());
+  EXPECT_EQ(received.resp->err_code, 0u);
+  ASSERT_EQ(received.resp->routes.size(), 2u);
+  EXPECT_EQ(received.resp->routes[0].cell, "robot_1");
+  EXPECT_EQ(received.resp->routes[1].cell, "robot_2");
 }
 
 // test/p0-a/plan.md P0-A A7
@@ -246,26 +223,18 @@ TEST(ClientReqRespContractTest,
   std::shared_ptr<ISegmentationClient> seg    = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt});
   std::shared_ptr<IPolishingClient>    polish = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt});
 
-  std::optional<ClientResponse<CaptureResponse>>      cam_resp;
-  std::optional<ClientResponse<SegmentationResponse>> seg_resp;
-  std::optional<ClientResponse<PolishingResponse>>    polish_resp;
+  const auto cam_resp    = cam->RequestCapture(CaptureRequest{"SEAT000000002", CaptureHandle{}});
+  const auto seg_resp    = seg->RequestSegmentation(SegmentationRequest{"SEAT000000002", CaptureHandle{}, MaskHandle{}});
+  const auto polish_resp = polish->RequestPolishing(PolishingRequest{SeatInfo{"SEAT000000002", 0u, 0u, 0u, 0u}, CaptureHandle{}, MaskHandle{}});
 
-  EXPECT_TRUE(cam->RequestCapture(CaptureRequest{"SEAT000000002", CaptureHandle{}}, [&cam_resp](ClientResponse<CaptureResponse> resp) { cam_resp = std::move(resp); }));
-  EXPECT_TRUE(seg->RequestSegmentation(SegmentationRequest{"SEAT000000002", CaptureHandle{}, MaskHandle{}}, [&seg_resp](ClientResponse<SegmentationResponse> resp) { seg_resp = std::move(resp); }));
-  EXPECT_TRUE(polish->RequestPolishing(PolishingRequest{SeatInfo{"SEAT000000002", 0u, 0u, 0u, 0u}, CaptureHandle{}, MaskHandle{}},
-                                       [&polish_resp](ClientResponse<PolishingResponse> resp) { polish_resp = std::move(resp); }));
+  EXPECT_EQ(cam_resp.status, ResponseStatus::kUnavailable);
+  EXPECT_FALSE(cam_resp.resp.has_value());
 
-  ASSERT_TRUE(cam_resp.has_value());
-  EXPECT_EQ(cam_resp->status, ResponseStatus::kUnavailable);
-  EXPECT_FALSE(cam_resp->resp.has_value());
+  EXPECT_EQ(seg_resp.status, ResponseStatus::kUnavailable);
+  EXPECT_FALSE(seg_resp.resp.has_value());
 
-  ASSERT_TRUE(seg_resp.has_value());
-  EXPECT_EQ(seg_resp->status, ResponseStatus::kUnavailable);
-  EXPECT_FALSE(seg_resp->resp.has_value());
-
-  ASSERT_TRUE(polish_resp.has_value());
-  EXPECT_EQ(polish_resp->status, ResponseStatus::kUnavailable);
-  EXPECT_FALSE(polish_resp->resp.has_value());
+  EXPECT_EQ(polish_resp.status, ResponseStatus::kUnavailable);
+  EXPECT_FALSE(polish_resp.resp.has_value());
 }
 
 // test/p0-a/plan.md P0-A A8
@@ -307,9 +276,9 @@ TEST(ClientReqRespContractTest,
   EXPECT_TRUE((std::is_convertible_v<std::nullopt_t, std::optional<SegmentationResponse>>));
   EXPECT_TRUE((std::is_convertible_v<std::nullopt_t, std::optional<PolishingResponse>>));
 
-  EXPECT_TRUE((std::is_same_v<ICameraClient::ResponseCallback, std::function<void(ClientResponse<CaptureResponse>)>>));
-  EXPECT_TRUE((std::is_same_v<ISegmentationClient::ResponseCallback, std::function<void(ClientResponse<SegmentationResponse>)>>));
-  EXPECT_TRUE((std::is_same_v<IPolishingClient::ResponseCallback, std::function<void(ClientResponse<PolishingResponse>)>>));
+  EXPECT_TRUE((std::is_same_v<decltype(std::declval<ICameraClient&>().RequestCapture(std::declval<const CaptureRequest&>())), ClientResponse<CaptureResponse>>));
+  EXPECT_TRUE((std::is_same_v<decltype(std::declval<ISegmentationClient&>().RequestSegmentation(std::declval<const SegmentationRequest&>())), ClientResponse<SegmentationResponse>>));
+  EXPECT_TRUE((std::is_same_v<decltype(std::declval<IPolishingClient&>().RequestPolishing(std::declval<const PolishingRequest&>())), ClientResponse<PolishingResponse>>));
 
   EXPECT_FALSE((std::is_convertible_v<ClientResponse<CaptureResponse>, ClientResponse<SegmentationResponse>>));
   EXPECT_FALSE((std::is_convertible_v<ClientResponse<CaptureResponse>, ClientResponse<PolishingResponse>>));

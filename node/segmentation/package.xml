@@ -9,9 +9,11 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>libspdlog-dev</depend>
   <depend>plaif_cuda</depend>
   <depend>plaif_logger</depend>
   <depend>plaif_steam_msgs</depend>
+  <depend>plaif_vision_msgs</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_components</depend>
 
