@@ -30,14 +30,30 @@ if(PLAIF_VISION_BUILD_ROS2)
   target_compile_definitions(vision-container-process-test PRIVATE
     PLAIF_VISION_CONTAINER_BIN="$<TARGET_FILE:vision_container_node>"
     PLAIF_VISION_EXPECTED_CONFIG_DIR="${PLAIF_STEAM_CONFIG_DIR}"
+    PLAIF_VISION_WITHOUT_CUDA=${_plaif_vision_without_cuda}
   )
   target_link_libraries(vision-container-process-test PRIVATE
     rclcpp::rclcpp
+    rclcpp_action::rclcpp_action
+    plaif_steam_msgs::plaif_steam_msgs
     GTest::gtest_main
   )
   add_dependencies(vision-container-process-test vision_container_node)
   gtest_discover_tests(vision-container-process-test PROPERTIES TIMEOUT 10)
   list(APPEND _vision_test_targets vision-container-process-test)
+
+  add_executable(vision-endpoint-ros2-test
+    p0-d/vision-endpoint-ros2-test.cpp
+  )
+  target_compile_options(vision-endpoint-ros2-test PRIVATE -Wall -Wextra -Wpedantic)
+  target_link_libraries(vision-endpoint-ros2-test PRIVATE
+    plaif::coordinator-ros2
+    rclcpp_action::rclcpp_action
+    plaif_steam_msgs::plaif_steam_msgs
+    GTest::gtest_main
+  )
+  gtest_discover_tests(vision-endpoint-ros2-test PROPERTIES TIMEOUT 10)
+  list(APPEND _vision_test_targets vision-endpoint-ros2-test)
 endif()
 
 set(PLAIF_VISION_TEST_TARGETS "${_vision_test_targets}" PARENT_SCOPE)

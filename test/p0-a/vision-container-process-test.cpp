@@ -10,7 +10,9 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <plaif_steam_msgs/action/request_route.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
 #include <set>
 #include <sstream>
 #include <string>
@@ -35,10 +37,10 @@ class ScopedTempDir final {
     std::filesystem::remove_all(path_, ec);
   }
 
-  ScopedTempDir(const ScopedTempDir&) = delete;
+  ScopedTempDir(const ScopedTempDir&)                    = delete;
   auto operator=(const ScopedTempDir&) -> ScopedTempDir& = delete;
-  ScopedTempDir(ScopedTempDir&&) = delete;
-  auto operator=(ScopedTempDir&&) -> ScopedTempDir& = delete;
+  ScopedTempDir(ScopedTempDir&&)                         = delete;
+  auto operator=(ScopedTempDir&&) -> ScopedTempDir&      = delete;
 
   auto Path() const -> const std::filesystem::path& { return path_; }
 
@@ -52,10 +54,10 @@ class ScopedChildProcess final {
 
   ~ScopedChildProcess() { TerminateIfRunning(); }
 
-  ScopedChildProcess(const ScopedChildProcess&) = delete;
+  ScopedChildProcess(const ScopedChildProcess&)                    = delete;
   auto operator=(const ScopedChildProcess&) -> ScopedChildProcess& = delete;
-  ScopedChildProcess(ScopedChildProcess&&) = delete;
-  auto operator=(ScopedChildProcess&&) -> ScopedChildProcess& = delete;
+  ScopedChildProcess(ScopedChildProcess&&)                         = delete;
+  auto operator=(ScopedChildProcess&&) -> ScopedChildProcess&      = delete;
 
   auto Spawn(const std::string& bin_path,
              const std::string& log_dir,
@@ -92,7 +94,7 @@ class ScopedChildProcess final {
 
     ::kill(pid_, SIGINT);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-    int        status = 0;
+    int        status   = 0;
 
     while (std::chrono::steady_clock::now() < deadline) {
       const pid_t ret = ::waitpid(pid_, &status, WNOHANG);
@@ -168,7 +170,7 @@ TEST(VisionContainerProcessTest, LogsVersionAndConfigDirOnceAndExitsCleanlyOnSig
   ScopedChildProcess proc;
   ASSERT_TRUE(proc.Spawn(PLAIF_VISION_CONTAINER_BIN, log_dir.Path().string(), 198));
 
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
+  const auto                           deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
   std::optional<std::filesystem::path> log_file;
   std::string                          content;
 
@@ -251,5 +253,94 @@ TEST(VisionContainerProcessTest, RegistersAllFourVisionNodesInSingleProcess) {
   EXPECT_EQ(*exit_code, 0);
 }
 
+// test/p0-a/plan.md P0-A A13
+TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) {
+  using RequestRouteAction     = plaif_steam_msgs::action::RequestRoute;
+  constexpr int      kDomainId = 197;
+  ScopedTempDir      log_dir("a13");
+  ScopedChildProcess proc;
+  ASSERT_TRUE(proc.Spawn(PLAIF_VISION_CONTAINER_BIN, log_dir.Path().string(), kDomainId));
+
+  ::setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST", 1);
+  auto                ctx = std::make_shared<rclcpp::Context>();
+  rclcpp::InitOptions init_opts;
+  init_opts.set_domain_id(static_cast<std::size_t>(kDomainId));
+  ctx->init(0, nullptr, init_opts);
+
+  rclcpp::NodeOptions node_opts;
+  node_opts.context(ctx);
+  auto client_node = std::make_shared<rclcpp::Node>("vision_test_action_client", node_opts);
+  auto client      = rclcpp_action::create_client<RequestRouteAction>(client_node, "camera/request_route");
+
+  rclcpp::ExecutorOptions exec_opts;
+  exec_opts.context = ctx;
+  rclcpp::executors::SingleThreadedExecutor exec(exec_opts);
+  exec.add_node(client_node);
+  std::thread spin_thread([&exec]() { exec.spin(); });
+
+  struct ClientGuard final {
+    rclcpp::executors::SingleThreadedExecutor&            exec;
+    std::thread&                                          spin_thread;
+    rclcpp_action::Client<RequestRouteAction>::SharedPtr& client;
+    std::shared_ptr<rclcpp::Node>&                        client_node;
+    std::shared_ptr<rclcpp::Context>&                     ctx;
+    ~ClientGuard() {
+      exec.cancel();
+      if (spin_thread.joinable()) {
+        spin_thread.join();
+      }
+      client.reset();
+      client_node.reset();
+      ctx->shutdown("test complete");
+    }
+  } guard{exec, spin_thread, client, client_node, ctx};
+
+  bool       server_ready   = false;
+  const auto ready_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (std::chrono::steady_clock::now() < ready_deadline) {
+    if (client->action_server_is_ready()) {
+      server_ready = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  ASSERT_TRUE(server_ready);
+
+  RequestRouteAction::Goal goal;
+  goal.seat.seat_id    = "SEAT-P0A-A13";
+  goal.seat.model      = 2u;
+  goal.seat.drive_type = 1u;
+  goal.seat.side       = 1u;
+  goal.seat.material   = 3u;
+
+  auto gh_future = client->async_send_goal(goal);
+  ASSERT_EQ(gh_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  auto goal_handle = gh_future.get();
+  ASSERT_NE(goal_handle, nullptr);
+
+  auto res_future = client->async_get_result(goal_handle);
+  ASSERT_EQ(res_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto wrapped = res_future.get();
+  EXPECT_EQ(wrapped.code, rclcpp_action::ResultCode::SUCCEEDED);
+  ASSERT_NE(wrapped.result, nullptr);
+  EXPECT_EQ(wrapped.result->error_code, 43u);
+  EXPECT_TRUE(wrapped.result->routes.empty());
+
+  const std::optional<int> exit_code = proc.StopWithSigint(4000);
+  ASSERT_TRUE(exit_code.has_value());
+  EXPECT_EQ(*exit_code, 0);
+
+  const auto log_file = FindVisionLogFile(log_dir.Path());
+  ASSERT_TRUE(log_file.has_value());
+  const std::string content       = ReadAllText(*log_file);
+  const std::string expected_cuda = PLAIF_VISION_WITHOUT_CUDA ? "cuda off" : "cuda on";
+  EXPECT_NE(content.find(expected_cuda), std::string::npos);
+  EXPECT_NE(content.find("action server 시작 : camera/request_route"), std::string::npos);
+  EXPECT_NE(content.find("goal 수락 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
+  EXPECT_NE(content.find("임시 스텁 컨트롤러 요청 처리 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
+  EXPECT_NE(content.find("goal 완료 (에러) : goal_id 1, error_code 43, routes 0"), std::string::npos);
+  EXPECT_NE(content.find("action server 중지 완료 : camera/request_route"), std::string::npos);
 }
-}
+
+} // namespace
+} // namespace vision::test

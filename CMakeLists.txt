@@ -15,7 +15,18 @@ if(NOT PLAIF_STEAM_CONFIG_DIR)
   get_filename_component(PLAIF_STEAM_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config" ABSOLUTE)
 endif()
 
+if(NOT PLAIF_STEAM_DATA_DIR)
+  get_filename_component(PLAIF_STEAM_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../data" ABSOLUTE)
+endif()
+
 option(PLAIF_VISION_BUILD_ROS2 "Build ROS 2 container executable and ament package hooks" ON)
+option(WITHOUT_CUDA "Build plaif_vision_container without CUDA / plaif_cuda dependency" OFF)
+
+if(WITHOUT_CUDA)
+  set(_plaif_vision_without_cuda 1)
+else()
+  set(_plaif_vision_without_cuda 0)
+endif()
 
 include(cmake/dependency.cmake)
 include(cmake/threads.cmake)
@@ -23,7 +34,9 @@ include(cmake/spdlog.cmake)
 include(cmake/plaif-logger.cmake)
 include(cmake/yaml-cpp.cmake)
 include(cmake/nlohmann-json.cmake)
-include(cmake/plaif-cuda.cmake)
+if(NOT WITHOUT_CUDA)
+  include(cmake/plaif-cuda.cmake)
+endif()
 if(PLAIF_VISION_BUILD_ROS2)
   include(cmake/plaif-steam-msgs.cmake)
 endif()
@@ -47,7 +60,9 @@ if(PLAIF_VISION_BUILD_ROS2)
   target_compile_options(vision_container_node PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_definitions(vision_container_node PRIVATE
     PLAIF_STEAM_CONFIG_DIR="${PLAIF_STEAM_CONFIG_DIR}"
+    PLAIF_STEAM_DATA_DIR="${PLAIF_STEAM_DATA_DIR}"
     PLAIF_VISION_VERSION="${PROJECT_VERSION}"
+    PLAIF_VISION_WITHOUT_CUDA=${_plaif_vision_without_cuda}
   )
   target_link_libraries(vision_container_node PRIVATE
     plaif::camera-ros2
@@ -88,8 +103,14 @@ message("    C++ standard             : ${CMAKE_CXX_STANDARD}")
 message("    Build type               : ${CMAKE_BUILD_TYPE}")
 message("    ROS 2 build              : ${PLAIF_VISION_BUILD_ROS2}")
 message("    Build testing            : ${BUILD_TESTING}")
+message("    Without CUDA             : ${WITHOUT_CUDA}")
 message("    Config dir               : ${PLAIF_STEAM_CONFIG_DIR}")
-message("    plaif_cuda               : ${plaif_cuda_VERSION}")
+message("    Data dir                 : ${PLAIF_STEAM_DATA_DIR}")
+if(NOT WITHOUT_CUDA)
+  message("    plaif_cuda               : ${plaif_cuda_VERSION}")
+else()
+  message("    plaif_cuda               : disabled (WITHOUT_CUDA=ON)")
+endif()
 message("    plaif_logger             : ${plaif_logger_VERSION}")
 if(PLAIF_VISION_BUILD_ROS2)
   message("    plaif_steam_msgs         : ${plaif_steam_msgs_VERSION}")
