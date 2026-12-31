@@ -9,17 +9,17 @@
 #include <utility>
 #include <vector>
 
-#include "interface/camera-client.h"
-#include "interface/dto/capture.h"
-#include "interface/dto/cell-route.h"
-#include "interface/dto/client-response.h"
-#include "interface/dto/polishing.h"
-#include "interface/dto/seat-info.h"
-#include "interface/dto/segmentation.h"
-#include "interface/frame-manager.h"
-#include "interface/polishing-client.h"
-#include "interface/segmentation-client.h"
-#include "interface/vision-controller.h"
+#include "camera-client.h"
+#include "capture.h"
+#include "cell-route.h"
+#include "client-response.h"
+#include "frame-manager.h"
+#include "polishing-client.h"
+#include "polishing.h"
+#include "seat-info.h"
+#include "segmentation-client.h"
+#include "segmentation.h"
+#include "vision-controller.h"
 #include "vision-controller/vision-controller-v1.h"
 
 namespace vision {
@@ -164,11 +164,11 @@ TEST(RequestRouteContractTest,
 // test/p0-a/plan.md P0-A A4
 TEST(ClientReqRespContractTest,
      CameraClientDispatchesSeatIdAndInvokesCallback) {
-  auto                           fake = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kOk, CaptureResponse{0u}});
+  auto                           fake   = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kOk, CaptureResponse{0u}});
   std::shared_ptr<ICameraClient> client = fake;
 
   std::optional<ClientResponse<CaptureResponse>> received;
-  const bool dispatched = client->RequestCapture(CaptureRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}}, [&received](ClientResponse<CaptureResponse> resp) { received = std::move(resp); });
+  const bool                                     dispatched = client->RequestCapture(CaptureRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}}, [&received](ClientResponse<CaptureResponse> resp) { received = std::move(resp); });
 
   EXPECT_TRUE(dispatched);
   ASSERT_TRUE(fake->LastRequest().has_value());
@@ -184,12 +184,12 @@ TEST(ClientReqRespContractTest,
 // test/p0-a/plan.md P0-A A5
 TEST(ClientReqRespContractTest,
      SegmentationClientDispatchesSeatIdAndCaptureHandle) {
-  auto                                 fake = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kOk, SegmentationResponse{0u}});
+  auto                                 fake   = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kOk, SegmentationResponse{0u}});
   std::shared_ptr<ISegmentationClient> client = fake;
 
   std::optional<ClientResponse<SegmentationResponse>> received;
   const bool                                          dispatched = client->RequestSegmentation(SegmentationRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}, MaskHandle{0x2000u, 32u}},
-                                                                                               [&received](ClientResponse<SegmentationResponse> resp) { received = std::move(resp); });
+                                                      [&received](ClientResponse<SegmentationResponse> resp) { received = std::move(resp); });
 
   EXPECT_TRUE(dispatched);
   ASSERT_TRUE(fake->LastRequest().has_value());
@@ -207,11 +207,11 @@ TEST(ClientReqRespContractTest,
 // test/p0-a/plan.md P0-A A6
 TEST(ClientReqRespContractTest,
      PolishingClientDispatchesSeatInfoAndReturnsRoutes) {
-  auto                              fake = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{
+  auto                              fake   = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{
       ResponseStatus::kOk,
       PolishingResponse{
           0u,
-          {
+                                         {
               CellRoute{"robot_1", R"({"columns":[{"id":"c1"}]})"},
               CellRoute{"robot_2", R"({"columns":[{"id":"c2"}]})"},
           },
@@ -221,7 +221,7 @@ TEST(ClientReqRespContractTest,
 
   const SeatInfo                                   seat{"SEAT000000001", 1u, 2u, 1u, 3u};
   std::optional<ClientResponse<PolishingResponse>> received;
-  const bool dispatched = client->RequestPolishing(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}}, [&received](ClientResponse<PolishingResponse> resp) { received = std::move(resp); });
+  const bool                                       dispatched = client->RequestPolishing(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}}, [&received](ClientResponse<PolishingResponse> resp) { received = std::move(resp); });
 
   EXPECT_TRUE(dispatched);
   ASSERT_TRUE(fake->LastRequest().has_value());
@@ -242,8 +242,8 @@ TEST(ClientReqRespContractTest,
 // test/p0-a/plan.md P0-A A7
 TEST(ClientReqRespContractTest,
      ClientsReportUnavailableWithoutPayload) {
-  std::shared_ptr<ICameraClient>       cam = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt});
-  std::shared_ptr<ISegmentationClient> seg = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt});
+  std::shared_ptr<ICameraClient>       cam    = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt});
+  std::shared_ptr<ISegmentationClient> seg    = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt});
   std::shared_ptr<IPolishingClient>    polish = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt});
 
   std::optional<ClientResponse<CaptureResponse>>      cam_resp;
@@ -380,7 +380,7 @@ TEST(ClientReqRespContractTest,
   EXPECT_EQ(*seg_fake->LastSizeTimeoutMs(), std::int64_t{2000});
 
   std::shared_ptr<ICameraClient>       cam_unavail = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt},
-                                                                                        ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt});
+                                                                                  ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt});
   std::shared_ptr<ISegmentationClient> seg_unavail = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt},
                                                                                               ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt});
 

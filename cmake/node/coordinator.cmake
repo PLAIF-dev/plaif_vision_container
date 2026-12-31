@@ -12,6 +12,7 @@ add_vision_ros2_library(
   SOURCES
     "${PROJECT_SOURCE_DIR}/node/coordinator/ros2/vision-endpoint/vision-endpoint-ros2.cpp"
   PRIVATE_DEPS
+    plaif_logger::plaif_logger
     rclcpp_action::rclcpp_action
     plaif_steam_msgs::plaif_steam_msgs
 )

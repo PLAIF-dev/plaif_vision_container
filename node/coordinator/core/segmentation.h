@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-#include "interface/dto/capture.h"
+#include "capture.h"
 
 namespace vision {
 

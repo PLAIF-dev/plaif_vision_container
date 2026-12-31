@@ -34,8 +34,8 @@ auto FrameManagerV1::Initialize(std::uint64_t capture_bytes,
     return false;
   }
   capture_buf_ = std::move(cap);
-  mask_buf_ = std::move(mask);
-  frame_ = Frame{
+  mask_buf_    = std::move(mask);
+  frame_       = Frame{
       CaptureHandle{reinterpret_cast<std::uintptr_t>(&capture_buf_[0]), capture_bytes},
       MaskHandle{reinterpret_cast<std::uintptr_t>(&mask_buf_[0]), mask_bytes},
   };

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <memory>
 
-#include "interface/segmentation-client.h"
+#include "segmentation-client.h"
 
 namespace rclcpp {
 class CallbackGroup;
@@ -18,10 +18,10 @@ class SegmentationClientRos2 final : public ISegmentationClient {
                          std::shared_ptr<rclcpp::CallbackGroup> cb_group);
   ~SegmentationClientRos2() override;
 
-  SegmentationClientRos2(const SegmentationClientRos2&) = delete;
+  SegmentationClientRos2(const SegmentationClientRos2&)                    = delete;
   auto operator=(const SegmentationClientRos2&) -> SegmentationClientRos2& = delete;
-  SegmentationClientRos2(SegmentationClientRos2&&) = delete;
-  auto operator=(SegmentationClientRos2&&) -> SegmentationClientRos2& = delete;
+  SegmentationClientRos2(SegmentationClientRos2&&)                         = delete;
+  auto operator=(SegmentationClientRos2&&) -> SegmentationClientRos2&      = delete;
 
   [[nodiscard]] auto QueryPayloadSize(const MaskPayloadSizeRequest& req,
                                       std::int64_t                  timeout_ms) -> ClientResponse<MaskPayloadSizeResponse> override;

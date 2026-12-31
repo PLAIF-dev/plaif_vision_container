@@ -6,8 +6,8 @@
 namespace vision {
 
 enum class ResponseStatus : std::uint8_t {
-  kOk = 0,
-  kUnavailable = 1,
+  kOk             = 0,
+  kUnavailable    = 1,
   kTransportError = 2,
 };
 

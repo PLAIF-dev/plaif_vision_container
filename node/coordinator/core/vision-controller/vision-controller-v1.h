@@ -2,11 +2,11 @@
 
 #include <memory>
 
-#include "interface/camera-client.h"
-#include "interface/frame-manager.h"
-#include "interface/polishing-client.h"
-#include "interface/segmentation-client.h"
-#include "interface/vision-controller.h"
+#include "camera-client.h"
+#include "frame-manager.h"
+#include "polishing-client.h"
+#include "segmentation-client.h"
+#include "vision-controller.h"
 
 namespace vision {
 
@@ -18,10 +18,10 @@ class VisionControllerV1 final : public IVisionController {
                      std::shared_ptr<IPolishingClient>    polish_client);
   ~VisionControllerV1() override;
 
-  VisionControllerV1(const VisionControllerV1&) = delete;
+  VisionControllerV1(const VisionControllerV1&)                    = delete;
   auto operator=(const VisionControllerV1&) -> VisionControllerV1& = delete;
-  VisionControllerV1(VisionControllerV1&&) = delete;
-  auto operator=(VisionControllerV1&&) -> VisionControllerV1& = delete;
+  VisionControllerV1(VisionControllerV1&&)                         = delete;
+  auto operator=(VisionControllerV1&&) -> VisionControllerV1&      = delete;
 
   auto Initialize() -> bool override;
   auto Deinitialize() -> void override;

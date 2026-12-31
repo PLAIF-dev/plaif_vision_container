@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <functional>
 
-#include "interface/dto/capture.h"
-#include "interface/dto/client-response.h"
+#include "capture.h"
+#include "client-response.h"
 
 namespace vision {
 

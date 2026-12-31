@@ -2,8 +2,8 @@
 
 #include <functional>
 
-#include "interface/dto/client-response.h"
-#include "interface/dto/polishing.h"
+#include "client-response.h"
+#include "polishing.h"
 
 namespace vision {
 

@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <functional>
 
-#include "interface/dto/client-response.h"
-#include "interface/dto/segmentation.h"
+#include "client-response.h"
+#include "segmentation.h"
 
 namespace vision {
 

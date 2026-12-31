@@ -4,22 +4,22 @@
 #include <functional>
 #include <vector>
 
-#include "interface/dto/cell-route.h"
-#include "interface/dto/seat-info.h"
+#include "cell-route.h"
+#include "seat-info.h"
 
 namespace vision {
 
 using GoalId = std::uint64_t;
 
 enum class Stage : std::uint8_t {
-  kCapture = 1,
+  kCapture      = 1,
   kSegmentation = 2,
-  kPolishing = 3,
+  kPolishing    = 3,
 };
 
 enum class ActionResult : std::uint8_t {
   kSucceeded = 0,
-  kCanceled = 1,
+  kCanceled  = 1,
 };
 
 struct RouteResult final {
@@ -30,12 +30,12 @@ struct RouteResult final {
 
 class IVisionController {
  public:
-  using FeedbackCallback = std::function<void(Stage)>;
+  using FeedbackCallback   = std::function<void(Stage)>;
   using CompletionCallback = std::function<void(const RouteResult&)>;
 
   virtual ~IVisionController() = default;
 
-  virtual auto Initialize() -> bool = 0;
+  virtual auto Initialize() -> bool   = 0;
   virtual auto Deinitialize() -> void = 0;
 
   virtual auto TryAcceptGoal(GoalId          goal_id,

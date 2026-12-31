@@ -6,7 +6,7 @@
 #include <memory>
 #include <optional>
 
-#include "interface/frame-manager.h"
+#include "frame-manager.h"
 
 namespace vision {
 
@@ -15,10 +15,10 @@ class FrameManagerV1 final : public IFrameManager {
   FrameManagerV1();
   ~FrameManagerV1() override;
 
-  FrameManagerV1(const FrameManagerV1&) = delete;
+  FrameManagerV1(const FrameManagerV1&)                    = delete;
   auto operator=(const FrameManagerV1&) -> FrameManagerV1& = delete;
-  FrameManagerV1(FrameManagerV1&&) = delete;
-  auto operator=(FrameManagerV1&&) -> FrameManagerV1& = delete;
+  FrameManagerV1(FrameManagerV1&&)                         = delete;
+  auto operator=(FrameManagerV1&&) -> FrameManagerV1&      = delete;
 
   [[nodiscard]] auto Initialize(std::uint64_t capture_bytes,
                                 std::uint64_t mask_bytes) -> bool override;
@@ -28,10 +28,10 @@ class FrameManagerV1 final : public IFrameManager {
 
  private:
   enum class State : std::uint8_t {
-    kUninitialized = 0,
-    kInitializing = 1,
-    kAvailable = 2,
-    kAcquired = 3,
+    kUninitialized  = 0,
+    kInitializing   = 1,
+    kAvailable      = 2,
+    kAcquired       = 3,
     kDeinitializing = 4,
   };
 

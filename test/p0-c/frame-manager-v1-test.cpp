@@ -11,7 +11,7 @@
 #include <thread>
 #include <type_traits>
 
-#include "interface/frame-manager.h"
+#include "frame-manager.h"
 
 namespace vision {
 namespace {
@@ -91,9 +91,9 @@ TEST(FrameManagerV1Test,
 // test/p0-c/plan.md P0-C C5
 TEST(FrameManagerV1Test,
      ConcurrentAcquireGrantsOnlyOneOwner) {
-  static constexpr int           kRounds = 200;
+  static constexpr int           kRounds  = 200;
   static constexpr std::size_t   kThreads = 2u;
-  std::shared_ptr<IFrameManager> mgr = std::make_shared<FrameManagerV1>();
+  std::shared_ptr<IFrameManager> mgr      = std::make_shared<FrameManagerV1>();
   ASSERT_TRUE(mgr->Initialize(64u, 32u));
 
   for (int round = 0; round < kRounds; ++round) {
@@ -189,11 +189,11 @@ TEST(FrameManagerV1Test,
   EXPECT_TRUE(capture_before_mask || mask_before_capture);
 
   auto* capture_buf = reinterpret_cast<std::byte*>(frame_1->capture.addr);
-  auto* mask_buf = reinterpret_cast<std::byte*>(frame_1->mask.addr);
-  capture_buf[0] = std::byte{0x5A};
-  capture_buf[63] = std::byte{0xA5};
-  mask_buf[0] = std::byte{0x5A};
-  mask_buf[31] = std::byte{0xA5};
+  auto* mask_buf    = reinterpret_cast<std::byte*>(frame_1->mask.addr);
+  capture_buf[0]    = std::byte{0x5A};
+  capture_buf[63]   = std::byte{0xA5};
+  mask_buf[0]       = std::byte{0x5A};
+  mask_buf[31]      = std::byte{0xA5};
 
   mgr->Release();
 
@@ -210,7 +210,7 @@ TEST(FrameManagerV1Test,
   ASSERT_EQ(frame_2->mask.bytes, 32u);
 
   const auto* reused_capture_buf = reinterpret_cast<const std::byte*>(frame_2->capture.addr);
-  const auto* reused_mask_buf = reinterpret_cast<const std::byte*>(frame_2->mask.addr);
+  const auto* reused_mask_buf    = reinterpret_cast<const std::byte*>(frame_2->mask.addr);
   EXPECT_EQ(reused_capture_buf[0], std::byte{0x5A});
   EXPECT_EQ(reused_capture_buf[63], std::byte{0xA5});
   EXPECT_EQ(reused_mask_buf[0], std::byte{0x5A});

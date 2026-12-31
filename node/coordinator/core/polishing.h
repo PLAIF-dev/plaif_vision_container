@@ -3,10 +3,10 @@
 #include <cstdint>
 #include <vector>
 
-#include "interface/dto/capture.h"
-#include "interface/dto/cell-route.h"
-#include "interface/dto/seat-info.h"
-#include "interface/dto/segmentation.h"
+#include "capture.h"
+#include "cell-route.h"
+#include "seat-info.h"
+#include "segmentation.h"
 
 namespace vision {
 

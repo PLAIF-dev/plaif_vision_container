@@ -4,10 +4,12 @@
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 
-#include "interface/vision-controller.h"
-#include "interface/vision-endpoint.h"
+#include "vision-controller.h"
+#include "vision-endpoint.h"
 
 namespace vision::ros2 {
+
+struct VisionEndpointRos2Impl;
 
 class VisionEndpointRos2 final : public IVisionEndpoint {
  public:
@@ -16,18 +18,16 @@ class VisionEndpointRos2 final : public IVisionEndpoint {
                      std::unique_ptr<IVisionController> ctrl);
   ~VisionEndpointRos2() override;
 
-  VisionEndpointRos2(const VisionEndpointRos2&) = delete;
+  VisionEndpointRos2(const VisionEndpointRos2&)                    = delete;
   auto operator=(const VisionEndpointRos2&) -> VisionEndpointRos2& = delete;
-  VisionEndpointRos2(VisionEndpointRos2&&) = delete;
-  auto operator=(VisionEndpointRos2&&) -> VisionEndpointRos2& = delete;
+  VisionEndpointRos2(VisionEndpointRos2&&)                         = delete;
+  auto operator=(VisionEndpointRos2&&) -> VisionEndpointRos2&      = delete;
 
   [[nodiscard]] auto Start() -> bool override;
   auto               Stop() -> void override;
 
  private:
-  struct Impl;
-  std::unique_ptr<Impl>              impl_;
-  std::unique_ptr<IVisionController> ctrl_;
+  std::shared_ptr<VisionEndpointRos2Impl> impl_;
 };
 
 } // namespace vision::ros2
