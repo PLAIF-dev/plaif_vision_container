@@ -69,14 +69,16 @@ auto PolishingClientRos2::RequestPolishing(const PolishingRequest& req) -> Clien
   ros_req->seat.drive_type      = req.seat.drive_type;
   ros_req->seat.side            = req.seat.side;
   ros_req->seat.material        = req.seat.material;
-  ros_req->capture_handle.addr  = static_cast<std::uint64_t>(req.capture_handle.addr);
+  ros_req->capture_handle.key   = req.capture_handle.key;
   ros_req->capture_handle.bytes = req.capture_handle.bytes;
-  ros_req->mask_handle.addr     = static_cast<std::uint64_t>(req.mask_handle.addr);
+  ros_req->mask_handle.key      = req.mask_handle.key;
   ros_req->mask_handle.bytes    = req.mask_handle.bytes;
 
-  LogInfo("polishing 경로 요청 전송 : seat_id {}, capture_bytes {}, mask_bytes {}",
+  LogInfo("polishing 경로 요청 전송 : seat_id {}, capture_key {}, capture_bytes {}, mask_key {}, mask_bytes {}",
           req.seat.seat_id,
+          req.capture_handle.key,
           req.capture_handle.bytes,
+          req.mask_handle.key,
           req.mask_handle.bytes);
 
   auto future = client->async_send_request(ros_req);

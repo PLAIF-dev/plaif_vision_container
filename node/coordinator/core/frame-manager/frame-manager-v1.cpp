@@ -1,44 +1,34 @@
 #include "frame-manager/frame-manager-v1.h"
 
-#include <limits>
-#include <new>
 #include <utility>
 
 namespace vision {
 
-FrameManagerV1::FrameManagerV1() = default;
+FrameManagerV1::FrameManagerV1(std::shared_ptr<IFrameStorage> storage)
+    : storage_(std::move(storage)) {}
 
-FrameManagerV1::~FrameManagerV1() = default;
+FrameManagerV1::~FrameManagerV1() { Deinitialize(); }
 
 auto FrameManagerV1::Initialize(std::uint64_t capture_bytes,
                                 std::uint64_t mask_bytes) -> bool {
-  if (capture_bytes == 0 || mask_bytes == 0) {
-    return false;
-  }
-  constexpr auto kMaxAllocBytes = static_cast<std::uint64_t>(std::numeric_limits<std::ptrdiff_t>::max());
-  if (capture_bytes > kMaxAllocBytes || mask_bytes > kMaxAllocBytes) {
+  if (!storage_ || capture_bytes == 0u || mask_bytes == 0u) {
     return false;
   }
   State expected = State::kUninitialized;
   if (!state_.compare_exchange_strong(expected, State::kInitializing, std::memory_order_acq_rel, std::memory_order_relaxed)) {
     return false;
   }
-  std::unique_ptr<std::byte[]> cap(new (std::nothrow) std::byte[static_cast<std::size_t>(capture_bytes)]());
-  if (!cap) {
+  auto allocated = storage_->Allocate(capture_bytes, mask_bytes);
+  if (!allocated.has_value()) {
     state_.store(State::kUninitialized, std::memory_order_release);
     return false;
   }
-  std::unique_ptr<std::byte[]> mask(new (std::nothrow) std::byte[static_cast<std::size_t>(mask_bytes)]());
-  if (!mask) {
+  if (allocated->capture.key.empty() || allocated->mask.key.empty() || allocated->capture.key == allocated->mask.key || allocated->capture.bytes != capture_bytes || allocated->mask.bytes != mask_bytes) {
+    storage_->Deallocate();
     state_.store(State::kUninitialized, std::memory_order_release);
     return false;
   }
-  capture_buf_ = std::move(cap);
-  mask_buf_    = std::move(mask);
-  frame_       = Frame{
-      CaptureHandle{reinterpret_cast<std::uintptr_t>(&capture_buf_[0]), capture_bytes},
-      MaskHandle{reinterpret_cast<std::uintptr_t>(&mask_buf_[0]), mask_bytes},
-  };
+  frame_ = std::move(*allocated);
   state_.store(State::kAvailable, std::memory_order_release);
   return true;
 }
@@ -49,8 +39,9 @@ auto FrameManagerV1::Deinitialize() -> void {
     return;
   }
   frame_ = Frame{};
-  capture_buf_.reset();
-  mask_buf_.reset();
+  if (storage_) {
+    storage_->Deallocate();
+  }
   state_.store(State::kUninitialized, std::memory_order_release);
 }
 

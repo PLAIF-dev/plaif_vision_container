@@ -49,10 +49,13 @@ auto VisionControllerV1::StartGoal(GoalId,
   RouteResult res;
   res.res = ActionResult::kSucceeded;
 
+  /////////////////////////////////// Stage 1: camera ///////////////////////////////////////////
   if (on_feedback) {
     on_feedback(Stage::kCapture);
   }
-  const auto cap_resp = RunCameraStage(CaptureRequest{seat.seat_id, CaptureHandle{}});
+  ClientResponse<CaptureResponse> cap_resp;
+  RunCameraStage(CaptureRequest{seat.seat_id, CaptureHandle{}},
+                 [&cap_resp](ClientResponse<CaptureResponse> resp) { cap_resp = std::move(resp); });
   if (cap_resp.status != ResponseStatus::kOk || !cap_resp.resp.has_value()) {
     res.err_code = kErrCameraUnavailable;
     if (on_complete) {
@@ -67,11 +70,15 @@ auto VisionControllerV1::StartGoal(GoalId,
     }
     return;
   }
+  ///////////////////////////////////////////////////////////////////////////////////////////////
 
+  /////////////////////////////////// Stage 2: segmentation /////////////////////////////////////
   if (on_feedback) {
     on_feedback(Stage::kSegmentation);
   }
-  const auto seg_resp = RunSegmentationStage(SegmentationRequest{seat.seat_id, CaptureHandle{}, MaskHandle{}});
+  ClientResponse<SegmentationResponse> seg_resp;
+  RunSegmentationStage(SegmentationRequest{seat.seat_id, CaptureHandle{}, MaskHandle{}},
+                       [&seg_resp](ClientResponse<SegmentationResponse> resp) { seg_resp = std::move(resp); });
   if (seg_resp.status != ResponseStatus::kOk || !seg_resp.resp.has_value()) {
     res.err_code = kErrSegUnavailable;
     if (on_complete) {
@@ -86,11 +93,15 @@ auto VisionControllerV1::StartGoal(GoalId,
     }
     return;
   }
+  ///////////////////////////////////////////////////////////////////////////////////////////////
 
+  /////////////////////////////////// Stage 3: polishing ////////////////////////////////////////
   if (on_feedback) {
     on_feedback(Stage::kPolishing);
   }
-  auto polish_resp = RunPolishingStage(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}});
+  ClientResponse<PolishingResponse> polish_resp;
+  RunPolishingStage(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}},
+                    [&polish_resp](ClientResponse<PolishingResponse> resp) { polish_resp = std::move(resp); });
   if (polish_resp.status != ResponseStatus::kOk || !polish_resp.resp.has_value()) {
     res.err_code = kErrPolishUnavailable;
     if (on_complete) {
@@ -103,32 +114,45 @@ auto VisionControllerV1::StartGoal(GoalId,
   if (on_complete) {
     on_complete(res);
   }
+  ///////////////////////////////////////////////////////////////////////////////////////////////
 }
 
 auto VisionControllerV1::CancelGoal(GoalId) -> bool { return false; }
 
-auto VisionControllerV1::RunCameraStage(const CaptureRequest& req) -> ClientResponse<CaptureResponse> {
-  if (!cam_client_) {
-    return ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt};
+auto VisionControllerV1::RunCameraStage(const CaptureRequest&  req,
+                                        CameraCompleteCallback on_complete) -> void {
+  ClientResponse<CaptureResponse> resp{ResponseStatus::kUnavailable, std::nullopt};
+  if (cam_client_) {
+    LogInfo("VisionControllerV1 Stage 1 (camera) 요청 : seat_id {}", req.seat_id);
+    resp = cam_client_->RequestCapture(req);
   }
-  LogInfo("VisionControllerV1 Stage 1 (camera) 요청 : seat_id {}", req.seat_id);
-  return cam_client_->RequestCapture(req);
+  if (on_complete) {
+    on_complete(std::move(resp));
+  }
 }
 
-auto VisionControllerV1::RunSegmentationStage(const SegmentationRequest& req) -> ClientResponse<SegmentationResponse> {
-  if (!seg_client_) {
-    return ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt};
+auto VisionControllerV1::RunSegmentationStage(const SegmentationRequest&   req,
+                                              SegmentationCompleteCallback on_complete) -> void {
+  ClientResponse<SegmentationResponse> resp{ResponseStatus::kUnavailable, std::nullopt};
+  if (seg_client_) {
+    LogInfo("VisionControllerV1 Stage 2 (segmentation) 요청 : seat_id {}", req.seat_id);
+    resp = seg_client_->RequestSegmentation(req);
   }
-  LogInfo("VisionControllerV1 Stage 2 (segmentation) 요청 : seat_id {}", req.seat_id);
-  return seg_client_->RequestSegmentation(req);
+  if (on_complete) {
+    on_complete(std::move(resp));
+  }
 }
 
-auto VisionControllerV1::RunPolishingStage(const PolishingRequest& req) -> ClientResponse<PolishingResponse> {
-  if (!polish_client_) {
-    return ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt};
+auto VisionControllerV1::RunPolishingStage(const PolishingRequest&   req,
+                                           PolishingCompleteCallback on_complete) -> void {
+  ClientResponse<PolishingResponse> resp{ResponseStatus::kUnavailable, std::nullopt};
+  if (polish_client_) {
+    LogInfo("VisionControllerV1 Stage 3 (polishing) 요청 : seat_id {}", req.seat.seat_id);
+    resp = polish_client_->RequestPolishing(req);
   }
-  LogInfo("VisionControllerV1 Stage 3 (polishing) 요청 : seat_id {}", req.seat.seat_id);
-  return polish_client_->RequestPolishing(req);
+  if (on_complete) {
+    on_complete(std::move(resp));
+  }
 }
 
 } // namespace vision

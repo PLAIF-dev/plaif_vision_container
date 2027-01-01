@@ -48,9 +48,9 @@ CameraEndpointRos2::CameraEndpointRos2(rclcpp::Node& node)
       [](const std::shared_ptr<RequestCaptureSrv::Request>&  req,
          const std::shared_ptr<RequestCaptureSrv::Response>& resp) {
         resp->error_code = 0u;
-        LogInfo("camera 촬영 요청 수신 : seat_id {}, capture_addr 0x{:x}, capture_bytes {}",
+        LogInfo("camera 촬영 요청 수신 : seat_id {}, capture_key {}, capture_bytes {}",
                 req->seat_id,
-                req->capture_handle.addr,
+                req->capture_handle.key,
                 req->capture_handle.bytes);
       },
       rclcpp::ServicesQoS(),

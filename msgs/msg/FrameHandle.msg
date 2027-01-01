@@ -1,2 +1,2 @@
-uint64 addr
+string key
 uint64 bytes

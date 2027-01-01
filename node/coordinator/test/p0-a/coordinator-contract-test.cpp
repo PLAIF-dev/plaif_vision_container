@@ -154,11 +154,11 @@ TEST(ClientReqRespContractTest,
   auto                           fake   = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kOk, CaptureResponse{0u}});
   std::shared_ptr<ICameraClient> client = fake;
 
-  const auto received = client->RequestCapture(CaptureRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}});
+  const auto received = client->RequestCapture(CaptureRequest{"SEAT000000001", CaptureHandle{"cap-0", 64u}});
 
   ASSERT_TRUE(fake->LastRequest().has_value());
   EXPECT_EQ(fake->LastRequest()->seat_id, "SEAT000000001");
-  EXPECT_EQ(fake->LastRequest()->capture_handle.addr, 0x1000u);
+  EXPECT_EQ(fake->LastRequest()->capture_handle.key, "cap-0");
   EXPECT_EQ(fake->LastRequest()->capture_handle.bytes, 64u);
   EXPECT_EQ(received.status, ResponseStatus::kOk);
   ASSERT_TRUE(received.resp.has_value());
@@ -171,13 +171,13 @@ TEST(ClientReqRespContractTest,
   auto                                 fake   = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kOk, SegmentationResponse{0u}});
   std::shared_ptr<ISegmentationClient> client = fake;
 
-  const auto received = client->RequestSegmentation(SegmentationRequest{"SEAT000000001", CaptureHandle{0x1000u, 64u}, MaskHandle{0x2000u, 32u}});
+  const auto received = client->RequestSegmentation(SegmentationRequest{"SEAT000000001", CaptureHandle{"cap-0", 64u}, MaskHandle{"mask-0", 32u}});
 
   ASSERT_TRUE(fake->LastRequest().has_value());
   EXPECT_EQ(fake->LastRequest()->seat_id, "SEAT000000001");
-  EXPECT_EQ(fake->LastRequest()->capture_handle.addr, 0x1000u);
+  EXPECT_EQ(fake->LastRequest()->capture_handle.key, "cap-0");
   EXPECT_EQ(fake->LastRequest()->capture_handle.bytes, 64u);
-  EXPECT_EQ(fake->LastRequest()->mask_handle.addr, 0x2000u);
+  EXPECT_EQ(fake->LastRequest()->mask_handle.key, "mask-0");
   EXPECT_EQ(fake->LastRequest()->mask_handle.bytes, 32u);
   EXPECT_EQ(received.status, ResponseStatus::kOk);
   ASSERT_TRUE(received.resp.has_value());
@@ -191,7 +191,7 @@ TEST(ClientReqRespContractTest,
       ResponseStatus::kOk,
       PolishingResponse{
           0u,
-                                         {
+          {
               CellRoute{"robot_1", R"({"columns":[{"id":"c1"}]})"},
               CellRoute{"robot_2", R"({"columns":[{"id":"c2"}]})"},
           },
@@ -300,9 +300,9 @@ TEST(ClientReqRespContractTest,
      PayloadSizeQueryReturnsBytesAndSeparatesNodeTypes) {
   const CaptureHandle default_capture_handle{};
   const MaskHandle    default_mask_handle{};
-  EXPECT_EQ(default_capture_handle.addr, 0u);
+  EXPECT_TRUE(default_capture_handle.key.empty());
   EXPECT_EQ(default_capture_handle.bytes, 0u);
-  EXPECT_EQ(default_mask_handle.addr, 0u);
+  EXPECT_TRUE(default_mask_handle.key.empty());
   EXPECT_EQ(default_mask_handle.bytes, 0u);
 
   const CapturePayloadSizeResponse default_capture_size{};
@@ -349,7 +349,7 @@ TEST(ClientReqRespContractTest,
   EXPECT_EQ(*seg_fake->LastSizeTimeoutMs(), std::int64_t{2000});
 
   std::shared_ptr<ICameraClient>       cam_unavail = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt},
-                                                                                  ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt});
+                                                                                        ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt});
   std::shared_ptr<ISegmentationClient> seg_unavail = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt},
                                                                                               ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt});
 

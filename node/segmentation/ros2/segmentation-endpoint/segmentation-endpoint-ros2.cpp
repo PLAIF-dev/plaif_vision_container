@@ -48,11 +48,11 @@ SegmentationEndpointRos2::SegmentationEndpointRos2(rclcpp::Node& node)
       [](const std::shared_ptr<RequestSegmentationSrv::Request>&  req,
          const std::shared_ptr<RequestSegmentationSrv::Response>& resp) {
         resp->error_code = 0u;
-        LogInfo("segmentation 검출 요청 수신 : seat_id {}, capture_addr 0x{:x}, capture_bytes {}, mask_addr 0x{:x}, mask_bytes {}",
+        LogInfo("segmentation 검출 요청 수신 : seat_id {}, capture_key {}, capture_bytes {}, mask_key {}, mask_bytes {}",
                 req->seat_id,
-                req->capture_handle.addr,
+                req->capture_handle.key,
                 req->capture_handle.bytes,
-                req->mask_handle.addr,
+                req->mask_handle.key,
                 req->mask_handle.bytes);
       },
       rclcpp::ServicesQoS(),

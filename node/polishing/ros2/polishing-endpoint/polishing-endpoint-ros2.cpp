@@ -41,13 +41,15 @@ PolishingEndpointRos2::PolishingEndpointRos2(rclcpp::Node& node)
         r2.route_json = R"({"columns":[]})";
         resp->routes.push_back(std::move(r1));
         resp->routes.push_back(std::move(r2));
-        LogInfo("polishing 경로 요청 수신 : seat_id {}, model {}, drive_type {}, side {}, material {}, capture_bytes {}, mask_bytes {}",
+        LogInfo("polishing 경로 요청 수신 : seat_id {}, model {}, drive_type {}, side {}, material {}, capture_key {}, capture_bytes {}, mask_key {}, mask_bytes {}",
                 req->seat.seat_id,
                 static_cast<unsigned>(req->seat.model),
                 static_cast<unsigned>(req->seat.drive_type),
                 static_cast<unsigned>(req->seat.side),
                 static_cast<unsigned>(req->seat.material),
+                req->capture_handle.key,
                 req->capture_handle.bytes,
+                req->mask_handle.key,
                 req->mask_handle.bytes);
       },
       rclcpp::ServicesQoS(),

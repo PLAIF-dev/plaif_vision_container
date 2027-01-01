@@ -37,6 +37,7 @@ endif()
 
 add_library(coordinator-core STATIC
   core/frame-manager/frame-manager-v1.cpp
+  core/frame-storage/process-frame-storage.cpp
   core/vision-controller/vision-controller-v1.cpp
 )
 add_library(plaif::coordinator-core ALIAS coordinator-core)

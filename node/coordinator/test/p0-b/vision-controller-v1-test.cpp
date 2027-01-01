@@ -11,6 +11,7 @@
 
 #include "camera-client.h"
 #include "frame-manager/frame-manager-v1.h"
+#include "frame-storage/process-frame-storage.h"
 #include "polishing-client.h"
 #include "segmentation-client.h"
 
@@ -110,7 +111,7 @@ class FakePolishingClient final : public IPolishingClient {
       ResponseStatus::kOk,
       PolishingResponse{
           0u,
-                  {
+          {
               CellRoute{"robot_1", R"({"columns":[{"id":"c1"}]})"},
               CellRoute{"robot_2", R"({"columns":[{"id":"c2"}]})"},
           },
@@ -120,68 +121,111 @@ class FakePolishingClient final : public IPolishingClient {
 };
 
 // node/coordinator/test/p0-b/plan.md P0-B B1
-TEST(VisionControllerV1Test, RunCameraStageReturnsCaptureResponse) {
-  auto               frame_mgr = std::make_shared<FrameManagerV1>();
+TEST(VisionControllerV1Test, RunCameraStageInvokesCompleteCallbackWithCaptureResponse) {
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>();
   auto               seg       = std::make_shared<FakeSegmentationClient>();
   auto               polish    = std::make_shared<FakePolishingClient>();
   VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
 
-  const auto resp = ctrl.RunCameraStage(CaptureRequest{"SEAT-B1", CaptureHandle{0x1000u, 64u}});
+  int                                            callback_cnt = 0;
+  std::optional<ClientResponse<CaptureResponse>> resp;
+  ctrl.RunCameraStage(CaptureRequest{"SEAT-B1", CaptureHandle{"cap-0", 64u}},
+                      [&callback_cnt, &resp](ClientResponse<CaptureResponse> out) {
+                        ++callback_cnt;
+                        resp = std::move(out);
+                      });
+  EXPECT_EQ(callback_cnt, 1);
   EXPECT_EQ(cam->RequestCount(), 1);
   ASSERT_TRUE(cam->LastRequest().has_value());
   EXPECT_EQ(cam->LastRequest()->seat_id, "SEAT-B1");
-  EXPECT_EQ(cam->LastRequest()->capture_handle.addr, 0x1000u);
+  EXPECT_EQ(cam->LastRequest()->capture_handle.key, "cap-0");
   EXPECT_EQ(cam->LastRequest()->capture_handle.bytes, 64u);
-  EXPECT_EQ(resp.status, ResponseStatus::kOk);
-  ASSERT_TRUE(resp.resp.has_value());
-  EXPECT_EQ(resp.resp->err_code, 0u);
+  ASSERT_TRUE(resp.has_value());
+  EXPECT_EQ(resp->status, ResponseStatus::kOk);
+  ASSERT_TRUE(resp->resp.has_value());
+  EXPECT_EQ(resp->resp->err_code, 0u);
 
-  VisionControllerV1 disconnected(frame_mgr, nullptr, seg, polish);
-  const auto         unavail = disconnected.RunCameraStage(CaptureRequest{"SEAT-B1", CaptureHandle{}});
-  EXPECT_EQ(unavail.status, ResponseStatus::kUnavailable);
-  EXPECT_FALSE(unavail.resp.has_value());
+  ctrl.RunCameraStage(CaptureRequest{"SEAT-B1", CaptureHandle{"cap-0", 64u}}, nullptr);
+  EXPECT_EQ(cam->RequestCount(), 2);
+
+  VisionControllerV1                             disconnected(frame_mgr, nullptr, seg, polish);
+  int                                            unavail_cnt = 0;
+  std::optional<ClientResponse<CaptureResponse>> unavail;
+  disconnected.RunCameraStage(CaptureRequest{"SEAT-B1", CaptureHandle{}},
+                              [&unavail_cnt, &unavail](ClientResponse<CaptureResponse> out) {
+                                ++unavail_cnt;
+                                unavail = std::move(out);
+                              });
+  EXPECT_EQ(unavail_cnt, 1);
+  ASSERT_TRUE(unavail.has_value());
+  EXPECT_EQ(unavail->status, ResponseStatus::kUnavailable);
+  EXPECT_FALSE(unavail->resp.has_value());
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B2
-TEST(VisionControllerV1Test, RunSegmentationStageReturnsSegmentationResponse) {
-  auto               frame_mgr = std::make_shared<FrameManagerV1>();
+TEST(VisionControllerV1Test, RunSegmentationStageInvokesCompleteCallbackWithSegmentationResponse) {
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>();
   auto               seg       = std::make_shared<FakeSegmentationClient>();
   auto               polish    = std::make_shared<FakePolishingClient>();
   VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
 
-  const auto resp = ctrl.RunSegmentationStage(
-      SegmentationRequest{"SEAT-B2", CaptureHandle{0x1000u, 64u}, MaskHandle{0x2000u, 32u}});
+  int                                                 callback_cnt = 0;
+  std::optional<ClientResponse<SegmentationResponse>> resp;
+  ctrl.RunSegmentationStage(SegmentationRequest{"SEAT-B2", CaptureHandle{"cap-0", 64u}, MaskHandle{"mask-0", 32u}},
+                            [&callback_cnt, &resp](ClientResponse<SegmentationResponse> out) {
+                              ++callback_cnt;
+                              resp = std::move(out);
+                            });
+  EXPECT_EQ(callback_cnt, 1);
   EXPECT_EQ(seg->RequestCount(), 1);
   ASSERT_TRUE(seg->LastRequest().has_value());
   EXPECT_EQ(seg->LastRequest()->seat_id, "SEAT-B2");
-  EXPECT_EQ(seg->LastRequest()->capture_handle.addr, 0x1000u);
+  EXPECT_EQ(seg->LastRequest()->capture_handle.key, "cap-0");
   EXPECT_EQ(seg->LastRequest()->capture_handle.bytes, 64u);
-  EXPECT_EQ(seg->LastRequest()->mask_handle.addr, 0x2000u);
+  EXPECT_EQ(seg->LastRequest()->mask_handle.key, "mask-0");
   EXPECT_EQ(seg->LastRequest()->mask_handle.bytes, 32u);
-  EXPECT_EQ(resp.status, ResponseStatus::kOk);
-  ASSERT_TRUE(resp.resp.has_value());
-  EXPECT_EQ(resp.resp->err_code, 0u);
+  ASSERT_TRUE(resp.has_value());
+  EXPECT_EQ(resp->status, ResponseStatus::kOk);
+  ASSERT_TRUE(resp->resp.has_value());
+  EXPECT_EQ(resp->resp->err_code, 0u);
 
-  VisionControllerV1 disconnected(frame_mgr, cam, nullptr, polish);
-  const auto         unavail = disconnected.RunSegmentationStage(
-      SegmentationRequest{"SEAT-B2", CaptureHandle{}, MaskHandle{}});
-  EXPECT_EQ(unavail.status, ResponseStatus::kUnavailable);
-  EXPECT_FALSE(unavail.resp.has_value());
+  ctrl.RunSegmentationStage(SegmentationRequest{"SEAT-B2", CaptureHandle{"cap-0", 64u}, MaskHandle{"mask-0", 32u}},
+                            nullptr);
+  EXPECT_EQ(seg->RequestCount(), 2);
+
+  VisionControllerV1                                  disconnected(frame_mgr, cam, nullptr, polish);
+  int                                                 unavail_cnt = 0;
+  std::optional<ClientResponse<SegmentationResponse>> unavail;
+  disconnected.RunSegmentationStage(SegmentationRequest{"SEAT-B2", CaptureHandle{}, MaskHandle{}},
+                                    [&unavail_cnt, &unavail](ClientResponse<SegmentationResponse> out) {
+                                      ++unavail_cnt;
+                                      unavail = std::move(out);
+                                    });
+  EXPECT_EQ(unavail_cnt, 1);
+  ASSERT_TRUE(unavail.has_value());
+  EXPECT_EQ(unavail->status, ResponseStatus::kUnavailable);
+  EXPECT_FALSE(unavail->resp.has_value());
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B3
-TEST(VisionControllerV1Test, RunPolishingStageReturnsPolishingResponse) {
-  auto               frame_mgr = std::make_shared<FrameManagerV1>();
+TEST(VisionControllerV1Test, RunPolishingStageInvokesCompleteCallbackWithPolishingResponse) {
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>();
   auto               seg       = std::make_shared<FakeSegmentationClient>();
   auto               polish    = std::make_shared<FakePolishingClient>();
   VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
 
-  const SeatInfo seat{"SEAT-B3", 2u, 1u, 2u, 3u};
-  const auto     resp = ctrl.RunPolishingStage(
-      PolishingRequest{seat, CaptureHandle{0x1000u, 64u}, MaskHandle{0x2000u, 32u}});
+  const SeatInfo                                   seat{"SEAT-B3", 2u, 1u, 2u, 3u};
+  int                                              callback_cnt = 0;
+  std::optional<ClientResponse<PolishingResponse>> resp;
+  ctrl.RunPolishingStage(PolishingRequest{seat, CaptureHandle{"cap-0", 64u}, MaskHandle{"mask-0", 32u}},
+                         [&callback_cnt, &resp](ClientResponse<PolishingResponse> out) {
+                           ++callback_cnt;
+                           resp = std::move(out);
+                         });
+  EXPECT_EQ(callback_cnt, 1);
   EXPECT_EQ(polish->RequestCount(), 1);
   ASSERT_TRUE(polish->LastRequest().has_value());
   EXPECT_EQ(polish->LastRequest()->seat.seat_id, "SEAT-B3");
@@ -189,28 +233,40 @@ TEST(VisionControllerV1Test, RunPolishingStageReturnsPolishingResponse) {
   EXPECT_EQ(polish->LastRequest()->seat.drive_type, 1u);
   EXPECT_EQ(polish->LastRequest()->seat.side, 2u);
   EXPECT_EQ(polish->LastRequest()->seat.material, 3u);
-  EXPECT_EQ(polish->LastRequest()->capture_handle.addr, 0x1000u);
+  EXPECT_EQ(polish->LastRequest()->capture_handle.key, "cap-0");
   EXPECT_EQ(polish->LastRequest()->capture_handle.bytes, 64u);
-  EXPECT_EQ(polish->LastRequest()->mask_handle.addr, 0x2000u);
+  EXPECT_EQ(polish->LastRequest()->mask_handle.key, "mask-0");
   EXPECT_EQ(polish->LastRequest()->mask_handle.bytes, 32u);
-  EXPECT_EQ(resp.status, ResponseStatus::kOk);
-  ASSERT_TRUE(resp.resp.has_value());
-  EXPECT_EQ(resp.resp->err_code, 0u);
-  ASSERT_EQ(resp.resp->routes.size(), 2u);
-  EXPECT_EQ(resp.resp->routes[0].cell, "robot_1");
-  EXPECT_EQ(resp.resp->routes[1].cell, "robot_2");
+  ASSERT_TRUE(resp.has_value());
+  EXPECT_EQ(resp->status, ResponseStatus::kOk);
+  ASSERT_TRUE(resp->resp.has_value());
+  EXPECT_EQ(resp->resp->err_code, 0u);
+  ASSERT_EQ(resp->resp->routes.size(), 2u);
+  EXPECT_EQ(resp->resp->routes[0].cell, "robot_1");
+  EXPECT_EQ(resp->resp->routes[1].cell, "robot_2");
 
-  VisionControllerV1 disconnected(frame_mgr, cam, seg, nullptr);
-  const auto         unavail = disconnected.RunPolishingStage(
-      PolishingRequest{seat, CaptureHandle{}, MaskHandle{}});
-  EXPECT_EQ(unavail.status, ResponseStatus::kUnavailable);
-  EXPECT_FALSE(unavail.resp.has_value());
+  ctrl.RunPolishingStage(PolishingRequest{seat, CaptureHandle{"cap-0", 64u}, MaskHandle{"mask-0", 32u}},
+                         nullptr);
+  EXPECT_EQ(polish->RequestCount(), 2);
+
+  VisionControllerV1                               disconnected(frame_mgr, cam, seg, nullptr);
+  int                                              unavail_cnt = 0;
+  std::optional<ClientResponse<PolishingResponse>> unavail;
+  disconnected.RunPolishingStage(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}},
+                                 [&unavail_cnt, &unavail](ClientResponse<PolishingResponse> out) {
+                                   ++unavail_cnt;
+                                   unavail = std::move(out);
+                                 });
+  EXPECT_EQ(unavail_cnt, 1);
+  ASSERT_TRUE(unavail.has_value());
+  EXPECT_EQ(unavail->status, ResponseStatus::kUnavailable);
+  EXPECT_FALSE(unavail->resp.has_value());
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B4
 TEST(VisionControllerV1Test, StartGoalRunsThreeStagesInOrderAndReturnsCellRoutes) {
   auto               order     = std::make_shared<std::vector<std::string>>();
-  auto               frame_mgr = std::make_shared<FrameManagerV1>();
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>(order);
   auto               seg       = std::make_shared<FakeSegmentationClient>(order);
   auto               polish    = std::make_shared<FakePolishingClient>(order);
@@ -254,7 +310,7 @@ TEST(VisionControllerV1Test, StartGoalRunsThreeStagesInOrderAndReturnsCellRoutes
 
 // node/coordinator/test/p0-b/plan.md P0-B B5
 TEST(VisionControllerV1Test, StartGoalPreservesPartialRoutesWhenPolishingReturnsNonZeroErrorCode) {
-  auto frame_mgr = std::make_shared<FrameManagerV1>();
+  auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
   auto cam       = std::make_shared<FakeCameraClient>();
   auto seg       = std::make_shared<FakeSegmentationClient>();
   auto polish    = std::make_shared<FakePolishingClient>();
@@ -286,7 +342,7 @@ TEST(VisionControllerV1Test, StartGoalPreservesPartialRoutesWhenPolishingReturns
 
 // node/coordinator/test/p0-b/plan.md P0-B B6
 TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAndCancelReturnsFalse) {
-  auto frame_mgr = std::make_shared<FrameManagerV1>();
+  auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
 
   {
     auto cam    = std::make_shared<FakeCameraClient>();

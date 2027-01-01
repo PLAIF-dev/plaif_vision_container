@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "frame-manager/frame-manager-v1.h"
+#include "frame-storage/process-frame-storage.h"
 #include "vision-controller/vision-controller-v1.h"
 
 namespace vision::ros2 {
@@ -25,7 +26,7 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions& options)
   polish_client_   = std::make_shared<PolishingClientRos2>(*this, client_cb_group_);
 
   StartEndpoint(std::make_unique<vision::VisionControllerV1>(
-      std::make_shared<vision::FrameManagerV1>(),
+      std::make_shared<vision::FrameManagerV1>(std::make_shared<vision::ProcessFrameStorage>()),
       cam_client_,
       seg_client_,
       polish_client_));

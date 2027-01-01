@@ -150,11 +150,12 @@ auto CameraClientRos2::RequestCapture(const CaptureRequest& req) -> ClientRespon
 
   auto ros_req                  = std::make_shared<RequestCaptureSrv::Request>();
   ros_req->seat_id              = req.seat_id;
-  ros_req->capture_handle.addr  = static_cast<std::uint64_t>(req.capture_handle.addr);
+  ros_req->capture_handle.key   = req.capture_handle.key;
   ros_req->capture_handle.bytes = req.capture_handle.bytes;
 
-  LogInfo("camera 촬영 요청 전송 : seat_id {}, capture_bytes {}",
+  LogInfo("camera 촬영 요청 전송 : seat_id {}, capture_key {}, capture_bytes {}",
           req.seat_id,
+          req.capture_handle.key,
           req.capture_handle.bytes);
 
   auto future = client->async_send_request(ros_req);

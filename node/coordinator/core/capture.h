@@ -6,8 +6,8 @@
 namespace vision {
 
 struct CaptureHandle final {
-  std::uintptr_t addr{0};
-  std::uint64_t  bytes{0};
+  std::string   key;
+  std::uint64_t bytes{0};
 };
 
 struct CapturePayloadSizeRequest final {};

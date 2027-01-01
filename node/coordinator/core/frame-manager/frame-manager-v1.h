@@ -1,18 +1,18 @@
 #pragma once
 
 #include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 
 #include "frame-manager.h"
+#include "frame-storage.h"
 
 namespace vision {
 
 class FrameManagerV1 final : public IFrameManager {
  public:
-  FrameManagerV1();
+  explicit FrameManagerV1(std::shared_ptr<IFrameStorage> storage);
   ~FrameManagerV1() override;
 
   FrameManagerV1(const FrameManagerV1&)                    = delete;
@@ -35,12 +35,12 @@ class FrameManagerV1 final : public IFrameManager {
     kDeinitializing = 4,
   };
 
+  std::shared_ptr<IFrameStorage> storage_;
+
   std::atomic<State> state_{State::kUninitialized};
   static_assert(std::atomic<State>::is_always_lock_free);
 
-  std::unique_ptr<std::byte[]> capture_buf_;
-  std::unique_ptr<std::byte[]> mask_buf_;
-  Frame                        frame_;
+  Frame frame_;
 };
 
 } // namespace vision

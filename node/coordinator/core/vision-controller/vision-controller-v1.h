@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -18,6 +19,10 @@ namespace vision {
 
 class VisionControllerV1 final : public IVisionController {
  public:
+  using CameraCompleteCallback       = std::function<void(ClientResponse<CaptureResponse>)>;
+  using SegmentationCompleteCallback = std::function<void(ClientResponse<SegmentationResponse>)>;
+  using PolishingCompleteCallback    = std::function<void(ClientResponse<PolishingResponse>)>;
+
   VisionControllerV1(std::shared_ptr<IFrameManager>       frame_mgr,
                      std::shared_ptr<ICameraClient>       cam_client,
                      std::shared_ptr<ISegmentationClient> seg_client,
@@ -41,9 +46,12 @@ class VisionControllerV1 final : public IVisionController {
 
   auto CancelGoal(GoalId goal_id) -> bool override;
 
-  auto RunCameraStage(const CaptureRequest& req) -> ClientResponse<CaptureResponse>;
-  auto RunSegmentationStage(const SegmentationRequest& req) -> ClientResponse<SegmentationResponse>;
-  auto RunPolishingStage(const PolishingRequest& req) -> ClientResponse<PolishingResponse>;
+  auto RunCameraStage(const CaptureRequest&  req,
+                      CameraCompleteCallback on_complete) -> void;
+  auto RunSegmentationStage(const SegmentationRequest&   req,
+                            SegmentationCompleteCallback on_complete) -> void;
+  auto RunPolishingStage(const PolishingRequest&   req,
+                         PolishingCompleteCallback on_complete) -> void;
 
  private:
   std::shared_ptr<ICameraClient>       cam_client_;
