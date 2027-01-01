@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <future>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <plaif_vision_msgs/srv/request_polishing.hpp>
 #include <rclcpp/rclcpp.hpp>
@@ -25,8 +24,7 @@ constexpr std::int64_t kRequestTimeoutMs = 30000;
 
 } // namespace
 
-struct PolishingClientRos2Impl final : std::enable_shared_from_this<PolishingClientRos2Impl> {
-  std::mutex                                     mtx_;
+struct PolishingClientRos2Impl final {
   rclcpp::Client<RequestPolishingSrv>::SharedPtr plan_client_;
 };
 
@@ -40,25 +38,15 @@ PolishingClientRos2::PolishingClientRos2(rclcpp::Node&                          
 }
 
 PolishingClientRos2::~PolishingClientRos2() {
-  rclcpp::Client<RequestPolishingSrv>::SharedPtr plan_client;
-  {
-    std::lock_guard<std::mutex> lock(impl_->mtx_);
-    plan_client = std::move(impl_->plan_client_);
-  }
-  plan_client.reset();
+  impl_->plan_client_.reset();
 }
 
 auto PolishingClientRos2::RequestPolishing(const PolishingRequest& req) -> ClientResponse<PolishingResponse> {
-  rclcpp::Client<RequestPolishingSrv>::SharedPtr client;
-  {
-    std::lock_guard<std::mutex> lock(impl_->mtx_);
-    client = impl_->plan_client_;
-  }
-  if (!client) {
+  if (!impl_->plan_client_) {
     return ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt};
   }
 
-  if (!client->service_is_ready()) {
+  if (!impl_->plan_client_->service_is_ready()) {
     LogWarning("polishing 경로 서비스 미준비 : seat_id {}", req.seat.seat_id);
     return ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt};
   }
@@ -81,9 +69,9 @@ auto PolishingClientRos2::RequestPolishing(const PolishingRequest& req) -> Clien
           req.mask_handle.key,
           req.mask_handle.bytes);
 
-  auto future = client->async_send_request(ros_req);
+  auto future = impl_->plan_client_->async_send_request(ros_req);
   if (future.wait_for(std::chrono::milliseconds(kRequestTimeoutMs)) != std::future_status::ready) {
-    client->remove_pending_request(future.request_id);
+    impl_->plan_client_->remove_pending_request(future.request_id);
     LogWarning("polishing 경로 응답 시간 초과 : seat_id {}", req.seat.seat_id);
     return ClientResponse<PolishingResponse>{ResponseStatus::kTransportError, std::nullopt};
   }
