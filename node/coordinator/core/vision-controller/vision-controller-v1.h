@@ -27,7 +27,7 @@ class VisionControllerV1 final : public IVisionController {
   VisionControllerV1(std::shared_ptr<IFrameManager>       frame_mgr,
                      std::shared_ptr<ICameraClient>       cam_client,
                      std::shared_ptr<ISegmentationClient> seg_client,
-                     std::shared_ptr<IPolishingClient>    polish_client);
+                     std::shared_ptr<IPolishingClient>    pol_client);
   ~VisionControllerV1() override;
 
   VisionControllerV1(const VisionControllerV1&)                    = delete;

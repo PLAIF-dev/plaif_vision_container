@@ -23,13 +23,13 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions& options)
   client_cb_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
   cam_client_      = std::make_shared<CameraClientRos2>(*this, client_cb_group_);
   seg_client_      = std::make_shared<SegmentationClientRos2>(*this, client_cb_group_);
-  polish_client_   = std::make_shared<PolishingClientRos2>(*this, client_cb_group_);
+  pol_client_      = std::make_shared<PolishingClientRos2>(*this, client_cb_group_);
 
   StartEndpoint(std::make_unique<vision::VisionControllerV1>(
                     std::make_shared<vision::FrameManagerV1>(std::make_shared<vision::ProcessFrameStorage>()),
                     cam_client_,
                     seg_client_,
-                    polish_client_),
+                    pol_client_),
                 true);
 }
 
@@ -46,7 +46,7 @@ CoordinatorNode::~CoordinatorNode() {
     init_thread_.join();
   }
   endpoint_.reset();
-  polish_client_.reset();
+  pol_client_.reset();
   seg_client_.reset();
   cam_client_.reset();
   client_cb_group_.reset();
@@ -64,7 +64,7 @@ auto CoordinatorNode::StartEndpoint(std::unique_ptr<IVisionController> ctrl,
   } catch (const std::exception& e) {
     LogError("Vision Container 시작 실패 : {}", e.what());
     endpoint_.reset();
-    polish_client_.reset();
+    pol_client_.reset();
     seg_client_.reset();
     cam_client_.reset();
     client_cb_group_.reset();

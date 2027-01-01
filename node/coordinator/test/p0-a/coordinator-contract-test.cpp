@@ -221,11 +221,11 @@ TEST(ClientReqRespContractTest,
      ClientsReportUnavailableWithoutPayload) {
   std::shared_ptr<ICameraClient>       cam    = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt});
   std::shared_ptr<ISegmentationClient> seg    = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt});
-  std::shared_ptr<IPolishingClient>    polish = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt});
+  std::shared_ptr<IPolishingClient>    pol    = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt});
 
   const auto cam_resp    = cam->RequestCapture(CaptureRequest{"SEAT000000002", CaptureHandle{}});
   const auto seg_resp    = seg->RequestSegmentation(SegmentationRequest{"SEAT000000002", CaptureHandle{}, MaskHandle{}});
-  const auto polish_resp = polish->RequestPolishing(PolishingRequest{SeatInfo{"SEAT000000002", 0u, 0u, 0u, 0u}, CaptureHandle{}, MaskHandle{}});
+  const auto pol_resp    = pol->RequestPolishing(PolishingRequest{SeatInfo{"SEAT000000002", 0u, 0u, 0u, 0u}, CaptureHandle{}, MaskHandle{}});
 
   EXPECT_EQ(cam_resp.status, ResponseStatus::kUnavailable);
   EXPECT_FALSE(cam_resp.resp.has_value());
@@ -233,8 +233,8 @@ TEST(ClientReqRespContractTest,
   EXPECT_EQ(seg_resp.status, ResponseStatus::kUnavailable);
   EXPECT_FALSE(seg_resp.resp.has_value());
 
-  EXPECT_EQ(polish_resp.status, ResponseStatus::kUnavailable);
-  EXPECT_FALSE(polish_resp.resp.has_value());
+  EXPECT_EQ(pol_resp.status, ResponseStatus::kUnavailable);
+  EXPECT_FALSE(pol_resp.resp.has_value());
 }
 
 // test/p0-a/plan.md P0-A A8
@@ -261,13 +261,13 @@ TEST(ClientReqRespContractTest,
 
   const ClientResponse<CaptureResponse>      cam_default;
   const ClientResponse<SegmentationResponse> seg_default;
-  const ClientResponse<PolishingResponse>    polish_default;
+  const ClientResponse<PolishingResponse>    pol_default;
   EXPECT_EQ(cam_default.status, ResponseStatus::kTransportError);
   EXPECT_FALSE(cam_default.resp.has_value());
   EXPECT_EQ(seg_default.status, ResponseStatus::kTransportError);
   EXPECT_FALSE(seg_default.resp.has_value());
-  EXPECT_EQ(polish_default.status, ResponseStatus::kTransportError);
-  EXPECT_FALSE(polish_default.resp.has_value());
+  EXPECT_EQ(pol_default.status, ResponseStatus::kTransportError);
+  EXPECT_FALSE(pol_default.resp.has_value());
 
   EXPECT_TRUE((std::is_convertible_v<CaptureResponse, std::optional<CaptureResponse>>));
   EXPECT_TRUE((std::is_convertible_v<SegmentationResponse, std::optional<SegmentationResponse>>));

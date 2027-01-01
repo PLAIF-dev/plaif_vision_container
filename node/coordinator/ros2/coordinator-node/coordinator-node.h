@@ -34,7 +34,7 @@ class CoordinatorNode final : public rclcpp::Node {
   rclcpp::CallbackGroup::SharedPtr        client_cb_group_;
   std::shared_ptr<CameraClientRos2>       cam_client_;
   std::shared_ptr<SegmentationClientRos2> seg_client_;
-  std::shared_ptr<PolishingClientRos2>    polish_client_;
+  std::shared_ptr<PolishingClientRos2>    pol_client_;
   std::unique_ptr<VisionEndpointRos2>     endpoint_;
 
   std::atomic<bool> stopping_{false};

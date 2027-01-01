@@ -23,7 +23,7 @@ struct VisionControllerV1Impl final {
   std::shared_ptr<IFrameManager>       frame_mgr_;
   std::shared_ptr<ICameraClient>       cam_client_;
   std::shared_ptr<ISegmentationClient> seg_client_;
-  std::shared_ptr<IPolishingClient>    polish_client_;
+  std::shared_ptr<IPolishingClient>    pol_client_;
 
   std::mutex mtx_;
   SeatInfo   active_seat_;
@@ -32,12 +32,12 @@ struct VisionControllerV1Impl final {
 VisionControllerV1::VisionControllerV1(std::shared_ptr<IFrameManager>       frame_mgr,
                                        std::shared_ptr<ICameraClient>       cam_client,
                                        std::shared_ptr<ISegmentationClient> seg_client,
-                                       std::shared_ptr<IPolishingClient>    polish_client)
+                                       std::shared_ptr<IPolishingClient>    pol_client)
     : impl_(std::make_shared<VisionControllerV1Impl>()) {
   impl_->frame_mgr_     = std::move(frame_mgr);
   impl_->cam_client_    = std::move(cam_client);
   impl_->seg_client_    = std::move(seg_client);
-  impl_->polish_client_ = std::move(polish_client);
+  impl_->pol_client_    = std::move(pol_client);
 }
 
 VisionControllerV1::~VisionControllerV1() = default;
@@ -153,18 +153,18 @@ auto VisionControllerV1::StartGoal(GoalId,
   if (on_feedback) {
     on_feedback(Stage::kPolishing);
   }
-  ClientResponse<PolishingResponse> polish_resp;
+  ClientResponse<PolishingResponse> pol_resp;
   RunPolishingStage(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}},
-                    [&polish_resp](ClientResponse<PolishingResponse> resp) { polish_resp = std::move(resp); });
-  if (polish_resp.status != ResponseStatus::kOk || !polish_resp.resp.has_value()) {
+                    [&pol_resp](ClientResponse<PolishingResponse> resp) { pol_resp = std::move(resp); });
+  if (pol_resp.status != ResponseStatus::kOk || !pol_resp.resp.has_value()) {
     res.err_code = kErrPolishUnavailable;
     if (on_complete) {
       on_complete(res);
     }
     return;
   }
-  res.err_code = polish_resp.resp->err_code;
-  res.routes   = std::move(polish_resp.resp->routes);
+  res.err_code = pol_resp.resp->err_code;
+  res.routes   = std::move(pol_resp.resp->routes);
   if (on_complete) {
     on_complete(res);
   }
@@ -200,9 +200,9 @@ auto VisionControllerV1::RunSegmentationStage(const SegmentationRequest&   req,
 auto VisionControllerV1::RunPolishingStage(const PolishingRequest&   req,
                                            PolishingCompleteCallback on_complete) -> void {
   ClientResponse<PolishingResponse> resp{ResponseStatus::kUnavailable, std::nullopt};
-  if (impl_->polish_client_) {
+  if (impl_->pol_client_) {
     LogInfo("VisionControllerV1 Stage 3 (polishing) 요청 : seat_id {}", req.seat.seat_id);
-    resp = impl_->polish_client_->RequestPolishing(req);
+    resp = impl_->pol_client_->RequestPolishing(req);
   }
   if (on_complete) {
     on_complete(std::move(resp));
