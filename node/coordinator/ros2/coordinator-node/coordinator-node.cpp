@@ -26,20 +26,25 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions& options)
   polish_client_   = std::make_shared<PolishingClientRos2>(*this, client_cb_group_);
 
   StartEndpoint(std::make_unique<vision::VisionControllerV1>(
-      std::make_shared<vision::FrameManagerV1>(std::make_shared<vision::ProcessFrameStorage>()),
-      cam_client_,
-      seg_client_,
-      polish_client_));
+                    std::make_shared<vision::FrameManagerV1>(std::make_shared<vision::ProcessFrameStorage>()),
+                    cam_client_,
+                    seg_client_,
+                    polish_client_),
+                true);
 }
 
 CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions&         options,
                                  std::unique_ptr<IVisionController> ctrl)
     : rclcpp::Node("coordinator_node", options) {
   plaif::logger::Configure("vision");
-  StartEndpoint(std::move(ctrl));
+  StartEndpoint(std::move(ctrl), false);
 }
 
 CoordinatorNode::~CoordinatorNode() {
+  stopping_.store(true, std::memory_order_release);
+  if (init_thread_.joinable()) {
+    init_thread_.join();
+  }
   endpoint_.reset();
   polish_client_.reset();
   seg_client_.reset();
@@ -49,7 +54,8 @@ CoordinatorNode::~CoordinatorNode() {
   ShutdownPlaifLogger();
 }
 
-auto CoordinatorNode::StartEndpoint(std::unique_ptr<IVisionController> ctrl) -> void {
+auto CoordinatorNode::StartEndpoint(std::unique_ptr<IVisionController> ctrl,
+                                    bool                               async_start) -> void {
   try {
     endpoint_ = std::make_unique<VisionEndpointRos2>(
         *this,
@@ -66,13 +72,20 @@ auto CoordinatorNode::StartEndpoint(std::unique_ptr<IVisionController> ctrl) -> 
     std::_Exit(1);
   }
 
+  if (async_start) {
+    init_thread_ = std::thread(&CoordinatorNode::RunStartupInit, this);
+    return;
+  }
+  RunStartupInit();
+}
+
+auto CoordinatorNode::RunStartupInit() -> void {
   if (!endpoint_->Start()) {
+    if (stopping_.load(std::memory_order_acquire) ||
+        !rclcpp::ok(get_node_base_interface()->get_context())) {
+      return;
+    }
     LogError("Vision Container 시작 실패 : action server 시작 실패");
-    endpoint_.reset();
-    polish_client_.reset();
-    seg_client_.reset();
-    cam_client_.reset();
-    client_cb_group_.reset();
     ShutdownPlaifLogger();
     std::_Exit(1);
   }

@@ -375,6 +375,18 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
     }
   } guard{exec, spin_thread, client, client_node, ctx};
 
+  bool       started        = false;
+  const auto start_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
+  while (std::chrono::steady_clock::now() < start_deadline) {
+    const auto live_log = FindVisionLogFile(log_dir.Path());
+    if (live_log.has_value() && ReadAllText(*live_log).find("Vision Container 시작") != std::string::npos) {
+      started = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  ASSERT_TRUE(started);
+
   bool       server_ready   = false;
   const auto ready_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (std::chrono::steady_clock::now() < ready_deadline) {
@@ -430,6 +442,9 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   const std::string content       = ReadAllText(*log_file);
   const std::string expected_cuda = PLAIF_VISION_WITHOUT_CUDA ? "cuda off" : "cuda on";
   EXPECT_NE(content.find(expected_cuda), std::string::npos);
+  EXPECT_NE(content.find("camera payload size 요청 수신 : bytes 4096"), std::string::npos);
+  EXPECT_NE(content.find("segmentation payload size 요청 수신 : bytes 1024"), std::string::npos);
+  EXPECT_NE(content.find("VisionControllerV1 초기화 완료 : capture_bytes 4096, mask_bytes 1024"), std::string::npos);
   EXPECT_NE(content.find("action server 시작 : camera/request_route"), std::string::npos);
   EXPECT_NE(content.find("goal 수락 : goal_id 1, seat_id SEAT-P0A-A13"), std::string::npos);
   const auto fb1 = content.find("feedback 발행 : goal_id 1, stage 1");

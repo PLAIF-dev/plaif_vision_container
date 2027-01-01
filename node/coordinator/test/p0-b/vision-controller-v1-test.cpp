@@ -24,8 +24,12 @@ class FakeCameraClient final : public ICameraClient {
       : call_order_(std::move(call_order)) {}
 
   auto QueryPayloadSize(const CapturePayloadSizeRequest&,
-                        std::int64_t) -> ClientResponse<CapturePayloadSizeResponse> override {
+                        std::int64_t timeout_ms) -> ClientResponse<CapturePayloadSizeResponse> override {
     ++size_query_cnt_;
+    last_size_timeout_ms_ = timeout_ms;
+    if (size_order_) {
+      size_order_->push_back("camera_size");
+    }
     return size_resp_;
   }
 
@@ -39,14 +43,19 @@ class FakeCameraClient final : public ICameraClient {
   }
 
   auto SetResponse(ClientResponse<CaptureResponse> resp) -> void { next_resp_ = std::move(resp); }
+  auto SetSizeResponse(ClientResponse<CapturePayloadSizeResponse> resp) -> void { size_resp_ = std::move(resp); }
+  auto SetSizeOrder(std::shared_ptr<std::vector<std::string>> order) -> void { size_order_ = std::move(order); }
   auto RequestCount() const -> int { return req_cnt_; }
   auto SizeQueryCount() const -> int { return size_query_cnt_; }
+  auto LastSizeTimeoutMs() const -> const std::optional<std::int64_t>& { return last_size_timeout_ms_; }
   auto LastRequest() const -> const std::optional<CaptureRequest>& { return last_req_; }
 
  private:
   std::shared_ptr<std::vector<std::string>>  call_order_;
+  std::shared_ptr<std::vector<std::string>>  size_order_;
   int                                        req_cnt_{0};
   int                                        size_query_cnt_{0};
+  std::optional<std::int64_t>                last_size_timeout_ms_;
   ClientResponse<CapturePayloadSizeResponse> size_resp_{ResponseStatus::kOk, CapturePayloadSizeResponse{0u, 4096u}};
   ClientResponse<CaptureResponse>            next_resp_{ResponseStatus::kOk, CaptureResponse{0u}};
   std::optional<CaptureRequest>              last_req_;
@@ -58,8 +67,12 @@ class FakeSegmentationClient final : public ISegmentationClient {
       : call_order_(std::move(call_order)) {}
 
   auto QueryPayloadSize(const MaskPayloadSizeRequest&,
-                        std::int64_t) -> ClientResponse<MaskPayloadSizeResponse> override {
+                        std::int64_t timeout_ms) -> ClientResponse<MaskPayloadSizeResponse> override {
     ++size_query_cnt_;
+    last_size_timeout_ms_ = timeout_ms;
+    if (size_order_) {
+      size_order_->push_back("segmentation_size");
+    }
     return size_resp_;
   }
 
@@ -73,14 +86,19 @@ class FakeSegmentationClient final : public ISegmentationClient {
   }
 
   auto SetResponse(ClientResponse<SegmentationResponse> resp) -> void { next_resp_ = std::move(resp); }
+  auto SetSizeResponse(ClientResponse<MaskPayloadSizeResponse> resp) -> void { size_resp_ = std::move(resp); }
+  auto SetSizeOrder(std::shared_ptr<std::vector<std::string>> order) -> void { size_order_ = std::move(order); }
   auto RequestCount() const -> int { return req_cnt_; }
   auto SizeQueryCount() const -> int { return size_query_cnt_; }
+  auto LastSizeTimeoutMs() const -> const std::optional<std::int64_t>& { return last_size_timeout_ms_; }
   auto LastRequest() const -> const std::optional<SegmentationRequest>& { return last_req_; }
 
  private:
   std::shared_ptr<std::vector<std::string>> call_order_;
+  std::shared_ptr<std::vector<std::string>> size_order_;
   int                                       req_cnt_{0};
   int                                       size_query_cnt_{0};
+  std::optional<std::int64_t>               last_size_timeout_ms_;
   ClientResponse<MaskPayloadSizeResponse>   size_resp_{ResponseStatus::kOk, MaskPayloadSizeResponse{0u, 1024u}};
   ClientResponse<SegmentationResponse>      next_resp_{ResponseStatus::kOk, SegmentationResponse{0u}};
   std::optional<SegmentationRequest>        last_req_;
@@ -291,8 +309,17 @@ TEST(VisionControllerV1Test, StartGoalRunsThreeStagesInOrderAndReturnsCellRoutes
   EXPECT_EQ(stages[1], Stage::kSegmentation);
   EXPECT_EQ(stages[2], Stage::kPolishing);
 
-  EXPECT_EQ(cam->SizeQueryCount(), 0);
-  EXPECT_EQ(seg->SizeQueryCount(), 0);
+  EXPECT_EQ(cam->SizeQueryCount(), 1);
+  EXPECT_EQ(seg->SizeQueryCount(), 1);
+  ASSERT_TRUE(cam->LastSizeTimeoutMs().has_value());
+  EXPECT_EQ(*cam->LastSizeTimeoutMs(), std::int64_t{5000});
+  ASSERT_TRUE(seg->LastSizeTimeoutMs().has_value());
+  EXPECT_EQ(*seg->LastSizeTimeoutMs(), std::int64_t{5000});
+  const auto frame = frame_mgr->Acquire();
+  ASSERT_TRUE(frame.has_value());
+  EXPECT_EQ(frame->capture.bytes, 4096u);
+  EXPECT_EQ(frame->mask.bytes, 1024u);
+  frame_mgr->Release();
   ASSERT_TRUE(cam->LastRequest().has_value());
   EXPECT_EQ(cam->LastRequest()->seat_id, "SEAT-B4");
   ASSERT_TRUE(seg->LastRequest().has_value());
@@ -342,12 +369,11 @@ TEST(VisionControllerV1Test, StartGoalPreservesPartialRoutesWhenPolishingReturns
 
 // node/coordinator/test/p0-b/plan.md P0-B B6
 TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAndCancelReturnsFalse) {
-  auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
-
   {
-    auto cam    = std::make_shared<FakeCameraClient>();
-    auto seg    = std::make_shared<FakeSegmentationClient>();
-    auto polish = std::make_shared<FakePolishingClient>();
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto cam       = std::make_shared<FakeCameraClient>();
+    auto seg       = std::make_shared<FakeSegmentationClient>();
+    auto polish    = std::make_shared<FakePolishingClient>();
     cam->SetResponse(ClientResponse<CaptureResponse>{ResponseStatus::kOk, CaptureResponse{11u}});
 
     VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
@@ -366,9 +392,10 @@ TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAnd
   }
 
   {
-    auto cam    = std::make_shared<FakeCameraClient>();
-    auto seg    = std::make_shared<FakeSegmentationClient>();
-    auto polish = std::make_shared<FakePolishingClient>();
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto cam       = std::make_shared<FakeCameraClient>();
+    auto seg       = std::make_shared<FakeSegmentationClient>();
+    auto polish    = std::make_shared<FakePolishingClient>();
     seg->SetResponse(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt});
 
     VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
@@ -384,6 +411,153 @@ TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAnd
     ASSERT_TRUE(completed.has_value());
     EXPECT_EQ(completed->res, ActionResult::kSucceeded);
     EXPECT_EQ(completed->err_code, 20u);
+  }
+}
+
+// node/coordinator/test/p0-b/plan.md P0-B B7
+TEST(VisionControllerV1Test, InitializeQueriesPayloadSizesInitializesFrameManagerAndDeinitializes) {
+  auto size_order = std::make_shared<std::vector<std::string>>();
+  auto frame_mgr  = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+  auto cam        = std::make_shared<FakeCameraClient>();
+  auto seg        = std::make_shared<FakeSegmentationClient>();
+  auto polish     = std::make_shared<FakePolishingClient>();
+  cam->SetSizeOrder(size_order);
+  seg->SetSizeOrder(size_order);
+
+  VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
+  ASSERT_TRUE(ctrl.Initialize());
+
+  const std::vector<std::string> expected_size_order{"camera_size", "segmentation_size"};
+  EXPECT_EQ(*size_order, expected_size_order);
+  EXPECT_EQ(cam->SizeQueryCount(), 1);
+  EXPECT_EQ(seg->SizeQueryCount(), 1);
+  ASSERT_TRUE(cam->LastSizeTimeoutMs().has_value());
+  EXPECT_EQ(*cam->LastSizeTimeoutMs(), std::int64_t{5000});
+  ASSERT_TRUE(seg->LastSizeTimeoutMs().has_value());
+  EXPECT_EQ(*seg->LastSizeTimeoutMs(), std::int64_t{5000});
+
+  const auto first_frame = frame_mgr->Acquire();
+  ASSERT_TRUE(first_frame.has_value());
+  EXPECT_FALSE(first_frame->capture.key.empty());
+  EXPECT_EQ(first_frame->capture.bytes, 4096u);
+  EXPECT_FALSE(first_frame->mask.key.empty());
+  EXPECT_EQ(first_frame->mask.bytes, 1024u);
+  frame_mgr->Release();
+
+  ctrl.Deinitialize();
+  EXPECT_FALSE(frame_mgr->Acquire().has_value());
+
+  ctrl.Deinitialize();
+  EXPECT_FALSE(frame_mgr->Acquire().has_value());
+
+  ASSERT_TRUE(ctrl.Initialize());
+  EXPECT_EQ(cam->SizeQueryCount(), 2);
+  EXPECT_EQ(seg->SizeQueryCount(), 2);
+  const auto reinit_frame = frame_mgr->Acquire();
+  ASSERT_TRUE(reinit_frame.has_value());
+  EXPECT_EQ(reinit_frame->capture.bytes, 4096u);
+  EXPECT_EQ(reinit_frame->mask.bytes, 1024u);
+  frame_mgr->Release();
+}
+
+// node/coordinator/test/p0-b/plan.md P0-B B8
+TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManagerOnFailure) {
+  {
+    auto               cam    = std::make_shared<FakeCameraClient>();
+    auto               seg    = std::make_shared<FakeSegmentationClient>();
+    auto               polish = std::make_shared<FakePolishingClient>();
+    VisionControllerV1 ctrl(nullptr, cam, seg, polish);
+    EXPECT_FALSE(ctrl.Initialize());
+    EXPECT_EQ(cam->SizeQueryCount(), 0);
+    EXPECT_EQ(seg->SizeQueryCount(), 0);
+  }
+
+  {
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto               seg       = std::make_shared<FakeSegmentationClient>();
+    auto               polish    = std::make_shared<FakePolishingClient>();
+    VisionControllerV1 ctrl(frame_mgr, nullptr, seg, polish);
+    EXPECT_FALSE(ctrl.Initialize());
+    EXPECT_EQ(seg->SizeQueryCount(), 0);
+    EXPECT_FALSE(frame_mgr->Acquire().has_value());
+  }
+
+  {
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto               cam       = std::make_shared<FakeCameraClient>();
+    auto               polish    = std::make_shared<FakePolishingClient>();
+    VisionControllerV1 ctrl(frame_mgr, cam, nullptr, polish);
+    EXPECT_FALSE(ctrl.Initialize());
+    EXPECT_EQ(cam->SizeQueryCount(), 0);
+    EXPECT_FALSE(frame_mgr->Acquire().has_value());
+  }
+
+  const ClientResponse<CapturePayloadSizeResponse> cam_failures[] = {
+      ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt},
+      ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kTransportError, std::nullopt},
+      ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kOk, CapturePayloadSizeResponse{11u, 4096u}},
+      ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kOk, CapturePayloadSizeResponse{0u, 0u}},
+  };
+  for (const auto& failure : cam_failures) {
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto cam       = std::make_shared<FakeCameraClient>();
+    auto seg       = std::make_shared<FakeSegmentationClient>();
+    auto polish    = std::make_shared<FakePolishingClient>();
+    cam->SetSizeResponse(failure);
+
+    VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
+    EXPECT_FALSE(ctrl.Initialize());
+    EXPECT_EQ(cam->SizeQueryCount(), 1);
+    EXPECT_EQ(seg->SizeQueryCount(), 0);
+    EXPECT_FALSE(frame_mgr->Acquire().has_value());
+  }
+
+  const ClientResponse<MaskPayloadSizeResponse> seg_failures[] = {
+      ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt},
+      ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kTransportError, std::nullopt},
+      ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kOk, MaskPayloadSizeResponse{21u, 1024u}},
+      ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kOk, MaskPayloadSizeResponse{0u, 0u}},
+  };
+  for (const auto& failure : seg_failures) {
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto cam       = std::make_shared<FakeCameraClient>();
+    auto seg       = std::make_shared<FakeSegmentationClient>();
+    auto polish    = std::make_shared<FakePolishingClient>();
+    seg->SetSizeResponse(failure);
+
+    VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
+    EXPECT_FALSE(ctrl.Initialize());
+    EXPECT_EQ(cam->SizeQueryCount(), 1);
+    EXPECT_EQ(seg->SizeQueryCount(), 1);
+    EXPECT_FALSE(frame_mgr->Acquire().has_value());
+  }
+
+  {
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(nullptr);
+    auto               cam       = std::make_shared<FakeCameraClient>();
+    auto               seg       = std::make_shared<FakeSegmentationClient>();
+    auto               polish    = std::make_shared<FakePolishingClient>();
+    VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
+    EXPECT_FALSE(ctrl.Initialize());
+    EXPECT_EQ(cam->SizeQueryCount(), 1);
+    EXPECT_EQ(seg->SizeQueryCount(), 1);
+    EXPECT_FALSE(frame_mgr->Acquire().has_value());
+  }
+
+  {
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto               cam       = std::make_shared<FakeCameraClient>();
+    auto               seg       = std::make_shared<FakeSegmentationClient>();
+    auto               polish    = std::make_shared<FakePolishingClient>();
+    VisionControllerV1 ctrl(frame_mgr, cam, seg, polish);
+    ASSERT_TRUE(ctrl.Initialize());
+    EXPECT_FALSE(ctrl.Initialize());
+
+    const auto existing = frame_mgr->Acquire();
+    ASSERT_TRUE(existing.has_value());
+    EXPECT_EQ(existing->capture.bytes, 4096u);
+    EXPECT_EQ(existing->mask.bytes, 1024u);
+    frame_mgr->Release();
   }
 }
 

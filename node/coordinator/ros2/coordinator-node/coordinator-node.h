@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
+#include <thread>
 
 #include "client/camera-client-ros2.h"
 #include "client/polishing-client-ros2.h"
@@ -24,7 +26,9 @@ class CoordinatorNode final : public rclcpp::Node {
   auto operator=(CoordinatorNode&&) -> CoordinatorNode&      = delete;
 
  private:
-  auto StartEndpoint(std::unique_ptr<IVisionController> ctrl) -> void;
+  auto StartEndpoint(std::unique_ptr<IVisionController> ctrl,
+                     bool                               async_start) -> void;
+  auto RunStartupInit() -> void;
   auto ShutdownPlaifLogger() -> void;
 
   rclcpp::CallbackGroup::SharedPtr        client_cb_group_;
@@ -32,6 +36,9 @@ class CoordinatorNode final : public rclcpp::Node {
   std::shared_ptr<SegmentationClientRos2> seg_client_;
   std::shared_ptr<PolishingClientRos2>    polish_client_;
   std::unique_ptr<VisionEndpointRos2>     endpoint_;
+
+  std::atomic<bool> stopping_{false};
+  std::thread       init_thread_;
 };
 
 } // namespace vision::ros2

@@ -2,7 +2,6 @@
 
 #include <functional>
 #include <memory>
-#include <mutex>
 
 #include "camera-client.h"
 #include "capture.h"
@@ -17,6 +16,8 @@
 
 namespace vision {
 
+struct VisionControllerV1Impl;
+
 class VisionControllerV1 final : public IVisionController {
  public:
   using CameraCompleteCallback       = std::function<void(ClientResponse<CaptureResponse>)>;
@@ -27,7 +28,7 @@ class VisionControllerV1 final : public IVisionController {
                      std::shared_ptr<ICameraClient>       cam_client,
                      std::shared_ptr<ISegmentationClient> seg_client,
                      std::shared_ptr<IPolishingClient>    polish_client);
-  ~VisionControllerV1() override = default;
+  ~VisionControllerV1() override;
 
   VisionControllerV1(const VisionControllerV1&)                    = delete;
   auto operator=(const VisionControllerV1&) -> VisionControllerV1& = delete;
@@ -54,12 +55,7 @@ class VisionControllerV1 final : public IVisionController {
                          PolishingCompleteCallback on_complete) -> void;
 
  private:
-  std::shared_ptr<ICameraClient>       cam_client_;
-  std::shared_ptr<ISegmentationClient> seg_client_;
-  std::shared_ptr<IPolishingClient>    polish_client_;
-
-  std::mutex mtx_;
-  SeatInfo   active_seat_;
+  std::shared_ptr<VisionControllerV1Impl> impl_;
 };
 
 } // namespace vision

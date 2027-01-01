@@ -2,6 +2,7 @@
 
 #include <plaif_logger/logger.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -25,6 +26,7 @@ using RequestSegmentationSrv = plaif_vision_msgs::srv::RequestSegmentation;
 constexpr const char*  kQueryPayloadSizeService = "vision/segmentation/query_payload_size";
 constexpr const char*  kSegmentService          = "vision/segmentation/segment";
 constexpr std::int64_t kRequestTimeoutMs        = 30000;
+constexpr auto         kShutdownPollSlice       = std::chrono::milliseconds(50);
 
 struct MaskPayloadSizeWaitState final {
   std::mutex                              mtx;
@@ -37,6 +39,7 @@ struct MaskPayloadSizeWaitState final {
 
 struct SegmentationClientRos2Impl final : std::enable_shared_from_this<SegmentationClientRos2Impl> {
   std::mutex                                        mtx_;
+  rclcpp::Context::SharedPtr                        context_;
   rclcpp::Client<QueryPayloadSizeSrv>::SharedPtr    size_client_;
   rclcpp::Client<RequestSegmentationSrv>::SharedPtr segment_client_;
 };
@@ -44,6 +47,7 @@ struct SegmentationClientRos2Impl final : std::enable_shared_from_this<Segmentat
 SegmentationClientRos2::SegmentationClientRos2(rclcpp::Node&                          node,
                                                std::shared_ptr<rclcpp::CallbackGroup> cb_group)
     : impl_(std::make_shared<SegmentationClientRos2Impl>()) {
+  impl_->context_     = node.get_node_base_interface()->get_context();
   impl_->size_client_ = node.create_client<QueryPayloadSizeSrv>(
       kQueryPayloadSizeService,
       rclcpp::ServicesQoS(),
@@ -113,11 +117,22 @@ auto SegmentationClientRos2::QueryPayloadSize(const MaskPayloadSizeRequest&,
       });
 
   std::unique_lock<std::mutex> lock(state->mtx);
-  if (!state->cv.wait_until(lock, deadline, [&state]() { return state->done; })) {
-    lock.unlock();
-    size_client->remove_pending_request(pending.request_id);
-    LogWarning("segmentation payload size 응답 시간 초과");
-    return ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kTransportError, std::nullopt};
+  while (!state->done) {
+    if (!impl_->context_ || !impl_->context_->is_valid()) {
+      lock.unlock();
+      size_client->remove_pending_request(pending.request_id);
+      LogWarning("segmentation payload size 응답 대기 중단 (ROS 종료)");
+      return ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kUnavailable, std::nullopt};
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= deadline) {
+      lock.unlock();
+      size_client->remove_pending_request(pending.request_id);
+      LogWarning("segmentation payload size 응답 시간 초과");
+      return ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kTransportError, std::nullopt};
+    }
+    const auto wake_at = std::min(deadline, now + kShutdownPollSlice);
+    state->cv.wait_until(lock, wake_at, [&state]() { return state->done; });
   }
 
   const auto result = std::move(state->result);
