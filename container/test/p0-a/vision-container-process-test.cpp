@@ -455,9 +455,39 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   EXPECT_NE(fb3, std::string::npos);
   EXPECT_LT(fb1, fb2);
   EXPECT_LT(fb2, fb3);
-  EXPECT_NE(content.find("camera 촬영 요청 수신 : seat_id SEAT-P0A-A13"), std::string::npos);
-  EXPECT_NE(content.find("segmentation 검출 요청 수신 : seat_id SEAT-P0A-A13"), std::string::npos);
-  EXPECT_NE(content.find("polishing 경로 요청 수신 : seat_id SEAT-P0A-A13"), std::string::npos);
+  const std::string cam_prefix = "camera 촬영 요청 수신 : seat_id SEAT-P0A-A13, capture_key ";
+  const std::string cam_suffix = ", capture_bytes 4096";
+  const auto        cam_pos    = content.find(cam_prefix);
+  ASSERT_NE(cam_pos, std::string::npos);
+  const auto cam_key_start = cam_pos + cam_prefix.size();
+  const auto cam_key_end   = content.find(cam_suffix, cam_key_start);
+  ASSERT_NE(cam_key_end, std::string::npos);
+  const std::string cap_key = content.substr(cam_key_start, cam_key_end - cam_key_start);
+
+  const std::string seg_prefix = "segmentation 검출 요청 수신 : seat_id SEAT-P0A-A13, capture_key " + cap_key + ", capture_bytes 4096, mask_key ";
+  const std::string seg_suffix = ", mask_bytes 1024";
+  const auto        seg_pos    = content.find(seg_prefix);
+  ASSERT_NE(seg_pos, std::string::npos);
+  const auto mask_key_start = seg_pos + seg_prefix.size();
+  const auto mask_key_end   = content.find(seg_suffix, mask_key_start);
+  ASSERT_NE(mask_key_end, std::string::npos);
+  const std::string mask_key = content.substr(mask_key_start, mask_key_end - mask_key_start);
+
+  const std::string proc_prefix = "proc://0x";
+  EXPECT_EQ(cap_key.compare(0u, proc_prefix.size(), proc_prefix), 0);
+  EXPECT_GT(cap_key.size(), proc_prefix.size());
+  EXPECT_EQ(cap_key.find_first_not_of("0123456789abcdefABCDEF", proc_prefix.size()), std::string::npos);
+  EXPECT_EQ(mask_key.compare(0u, proc_prefix.size(), proc_prefix), 0);
+  EXPECT_GT(mask_key.size(), proc_prefix.size());
+  EXPECT_EQ(mask_key.find_first_not_of("0123456789abcdefABCDEF", proc_prefix.size()), std::string::npos);
+  EXPECT_NE(cap_key, mask_key);
+
+  const auto pol_pos = content.find("polishing 경로 요청 수신 : seat_id SEAT-P0A-A13");
+  ASSERT_NE(pol_pos, std::string::npos);
+  const auto pol_line_end = content.find('\n', pol_pos);
+  const auto pol_line     = content.substr(pol_pos, pol_line_end == std::string::npos ? std::string::npos : pol_line_end - pol_pos);
+  EXPECT_NE(pol_line.find("capture_key " + cap_key + ", capture_bytes 4096"), std::string::npos);
+  EXPECT_NE(pol_line.find("mask_key " + mask_key + ", mask_bytes 1024"), std::string::npos);
   EXPECT_NE(content.find(goal_done_line), std::string::npos);
   EXPECT_NE(content.find("action server 중지 완료 : camera/request_route"), std::string::npos);
 }

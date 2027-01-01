@@ -523,10 +523,9 @@ class VisionEndpointRos2Test : public ::testing::Test {
     server_node_     = std::make_shared<rclcpp::Node>("vision_ep_server_node", ns_, node_opts);
     client_node_     = std::make_shared<rclcpp::Node>("vision_ep_client_node", ns_, node_opts);
     client_cb_group_ = client_node_->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
-    client_          = rclcpp_action::create_client<RequestRouteAction>(
-        client_node_,
-        "camera/request_route",
-        client_cb_group_);
+    client_          = rclcpp_action::create_client<RequestRouteAction>(client_node_,
+                                                                        "camera/request_route",
+                                                                        client_cb_group_);
 
     rclcpp::ExecutorOptions exec_opts;
     exec_opts.context = ctx_;
@@ -581,13 +580,12 @@ class VisionEndpointRos2Test : public ::testing::Test {
 
   auto SendCancelAsync(const RouteGoalHandle::SharedPtr& gh) -> std::shared_ptr<Waitable<std::int8_t>> {
     auto cancel_code = std::make_shared<Waitable<std::int8_t>>();
-    client_->async_cancel_goal(
-        gh,
-        [cancel_code](RouteClient::CancelResponse::SharedPtr resp) {
-          if (resp != nullptr) {
-            cancel_code->Set(resp->return_code);
-          }
-        });
+    client_->async_cancel_goal(gh,
+                               [cancel_code](RouteClient::CancelResponse::SharedPtr resp) {
+                                 if (resp != nullptr) {
+                                   cancel_code->Set(resp->return_code);
+                                 }
+                               });
     return cancel_code;
   }
 
@@ -706,10 +704,9 @@ TEST_F(VisionEndpointRos2Test, RejectsGoalsWhileStoppedAndAllowsNullControllerFa
   ASSERT_TRUE(WaitForServerGone());
 
   auto state = std::make_shared<FakeControllerState>();
-  endpoint_  = std::make_unique<VisionEndpointRos2>(
-      *server_node_,
-      "",
-      std::make_unique<FakeVisionController>(state));
+  endpoint_  = std::make_unique<VisionEndpointRos2>(*server_node_,
+                                                    "",
+                                                    std::make_unique<FakeVisionController>(state));
   ASSERT_TRUE(client_->wait_for_action_server(kWaitTimeout));
 
   endpoint_->Stop();
@@ -902,7 +899,7 @@ TEST_F(VisionEndpointRos2Test, DestructorWhileRunningRejectsLateGoalWithoutCtrlA
   ASSERT_TRUE(endpoint_->Start());
 
   state->SetBlockDeinit(true);
-  std::thread      dtor_thread([this]() { endpoint_.reset(); });
+  std::thread dtor_thread([this]() { endpoint_.reset(); });
   struct DtorGuard final {
     std::shared_ptr<FakeControllerState> state;
     std::thread&                         thread;
@@ -1172,10 +1169,10 @@ TEST_F(VisionEndpointRos2Test, StopWhileStartingWaitsAndPreventsLeak) {
   Waitable<bool> stop_started;
   Waitable<bool> stop_done;
 
-  std::thread        start_thread([this, &start_res]() {
+  std::thread start_thread([this, &start_res]() {
     start_res.Set(endpoint_->Start());
   });
-  std::thread        stop_thread;
+  std::thread stop_thread;
   struct ThreadGuard final {
     std::shared_ptr<FakeControllerState> state;
     std::thread&                         start;
@@ -1270,9 +1267,9 @@ TEST_F(VisionEndpointRos2Test, StopWhileCancelGoalInFlightDrainsBeforeDeinitiali
   auto cancel_future = client_->async_cancel_goal(*gh_1);
   ASSERT_TRUE(state->WaitForCancelEntered());
 
-  Waitable<bool>    stop_started;
-  Waitable<bool>    stop_done;
-  std::thread       stop_thread([this, &stop_started, &stop_done]() {
+  Waitable<bool> stop_started;
+  Waitable<bool> stop_done;
+  std::thread    stop_thread([this, &stop_started, &stop_done]() {
     stop_started.Set(true);
     endpoint_->Stop();
     stop_done.Set(true);

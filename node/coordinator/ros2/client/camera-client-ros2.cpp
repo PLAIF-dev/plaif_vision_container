@@ -33,14 +33,12 @@ struct CameraClientRos2Impl final {
 CameraClientRos2::CameraClientRos2(rclcpp::Node&                          node,
                                    std::shared_ptr<rclcpp::CallbackGroup> cb_group)
     : impl_(std::make_shared<CameraClientRos2Impl>()) {
-  impl_->size_client_ = node.create_client<QueryPayloadSizeSrv>(
-      kQueryPayloadSizeService,
-      rclcpp::ServicesQoS(),
-      cb_group);
-  impl_->capture_client_ = node.create_client<RequestCaptureSrv>(
-      kCaptureService,
-      rclcpp::ServicesQoS(),
-      cb_group);
+  impl_->size_client_    = node.create_client<QueryPayloadSizeSrv>(kQueryPayloadSizeService,
+                                                                   rclcpp::ServicesQoS(),
+                                                                   cb_group);
+  impl_->capture_client_ = node.create_client<RequestCaptureSrv>(kCaptureService,
+                                                                 rclcpp::ServicesQoS(),
+                                                                 cb_group);
 }
 
 CameraClientRos2::~CameraClientRos2() {

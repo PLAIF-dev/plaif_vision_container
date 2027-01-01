@@ -33,14 +33,12 @@ struct SegmentationClientRos2Impl final {
 SegmentationClientRos2::SegmentationClientRos2(rclcpp::Node&                          node,
                                                std::shared_ptr<rclcpp::CallbackGroup> cb_group)
     : impl_(std::make_shared<SegmentationClientRos2Impl>()) {
-  impl_->size_client_ = node.create_client<QueryPayloadSizeSrv>(
-      kQueryPayloadSizeService,
-      rclcpp::ServicesQoS(),
-      cb_group);
-  impl_->segment_client_ = node.create_client<RequestSegmentationSrv>(
-      kSegmentService,
-      rclcpp::ServicesQoS(),
-      cb_group);
+  impl_->size_client_    = node.create_client<QueryPayloadSizeSrv>(kQueryPayloadSizeService,
+                                                                   rclcpp::ServicesQoS(),
+                                                                   cb_group);
+  impl_->segment_client_ = node.create_client<RequestSegmentationSrv>(kSegmentService,
+                                                                      rclcpp::ServicesQoS(),
+                                                                      cb_group);
 }
 
 SegmentationClientRos2::~SegmentationClientRos2() {

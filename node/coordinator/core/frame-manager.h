@@ -9,7 +9,7 @@
 namespace vision {
 
 struct Frame final {
-  CaptureHandle capture;
+  CaptureHandle cap;
   MaskHandle    mask;
 };
 

@@ -25,11 +25,10 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions& options)
   seg_client_      = std::make_shared<SegmentationClientRos2>(*this, client_cb_group_);
   pol_client_      = std::make_shared<PolishingClientRos2>(*this, client_cb_group_);
 
-  StartEndpoint(std::make_unique<vision::VisionControllerV1>(
-                    std::make_shared<vision::FrameManagerV1>(std::make_shared<vision::ProcessFrameStorage>()),
-                    cam_client_,
-                    seg_client_,
-                    pol_client_),
+  StartEndpoint(std::make_unique<vision::VisionControllerV1>(std::make_shared<vision::FrameManagerV1>(std::make_shared<vision::ProcessFrameStorage>()),
+                                                             cam_client_,
+                                                             seg_client_,
+                                                             pol_client_),
                 true);
 }
 
@@ -57,10 +56,9 @@ CoordinatorNode::~CoordinatorNode() {
 auto CoordinatorNode::StartEndpoint(std::unique_ptr<IVisionController> ctrl,
                                     bool                               async_start) -> void {
   try {
-    endpoint_ = std::make_unique<VisionEndpointRos2>(
-        *this,
-        PLAIF_STEAM_CONFIG_DIR,
-        std::move(ctrl));
+    endpoint_ = std::make_unique<VisionEndpointRos2>(*this,
+                                                     PLAIF_STEAM_CONFIG_DIR,
+                                                     std::move(ctrl));
   } catch (const std::exception& e) {
     LogError("Vision Container 시작 실패 : {}", e.what());
     endpoint_.reset();

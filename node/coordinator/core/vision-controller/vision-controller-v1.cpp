@@ -15,7 +15,24 @@ namespace {
 constexpr std::uint8_t kErrCameraUnavailable = 10u;
 constexpr std::uint8_t kErrSegUnavailable    = 20u;
 constexpr std::uint8_t kErrPolishUnavailable = 30u;
+constexpr std::uint8_t kErrShmError          = 41u;
 constexpr std::int64_t kPayloadSizeTimeoutMs = 5000;
+
+class FrameReleaseGuard final {
+ public:
+  explicit FrameReleaseGuard(IFrameManager& frame_mgr)
+      : frame_mgr_(frame_mgr) {}
+
+  ~FrameReleaseGuard() { frame_mgr_.Release(); }
+
+  FrameReleaseGuard(const FrameReleaseGuard&)                    = delete;
+  auto operator=(const FrameReleaseGuard&) -> FrameReleaseGuard& = delete;
+  FrameReleaseGuard(FrameReleaseGuard&&)                         = delete;
+  auto operator=(FrameReleaseGuard&&) -> FrameReleaseGuard&      = delete;
+
+ private:
+  IFrameManager& frame_mgr_;
+};
 
 } // namespace
 
@@ -34,10 +51,10 @@ VisionControllerV1::VisionControllerV1(std::shared_ptr<IFrameManager>       fram
                                        std::shared_ptr<ISegmentationClient> seg_client,
                                        std::shared_ptr<IPolishingClient>    pol_client)
     : impl_(std::make_shared<VisionControllerV1Impl>()) {
-  impl_->frame_mgr_     = std::move(frame_mgr);
-  impl_->cam_client_    = std::move(cam_client);
-  impl_->seg_client_    = std::move(seg_client);
-  impl_->pol_client_    = std::move(pol_client);
+  impl_->frame_mgr_  = std::move(frame_mgr);
+  impl_->cam_client_ = std::move(cam_client);
+  impl_->seg_client_ = std::move(seg_client);
+  impl_->pol_client_ = std::move(pol_client);
 }
 
 VisionControllerV1::~VisionControllerV1() = default;
@@ -103,110 +120,106 @@ auto VisionControllerV1::StartGoal(GoalId,
   RouteResult res;
   res.res = ActionResult::kSucceeded;
 
-  /////////////////////////////////// Stage 1: camera ///////////////////////////////////////////
-  if (on_feedback) {
-    on_feedback(Stage::kCapture);
-  }
-  ClientResponse<CaptureResponse> cap_resp;
-  RunCameraStage(CaptureRequest{seat.seat_id, CaptureHandle{}},
-                 [&cap_resp](ClientResponse<CaptureResponse> resp) { cap_resp = std::move(resp); });
-  if (cap_resp.status != ResponseStatus::kOk || !cap_resp.resp.has_value()) {
-    res.err_code = kErrCameraUnavailable;
+  if (!impl_->frame_mgr_) {
+    LogError("VisionControllerV1 goal 실패 : FrameManager 없음 (seat_id {})", seat.seat_id);
+    res.err_code = kErrShmError;
     if (on_complete) {
       on_complete(res);
     }
     return;
   }
-  if (cap_resp.resp->err_code != 0u) {
-    res.err_code = cap_resp.resp->err_code;
-    if (on_complete) {
-      on_complete(res);
-    }
-    return;
-  }
-  ///////////////////////////////////////////////////////////////////////////////////////////////
 
-  /////////////////////////////////// Stage 2: segmentation /////////////////////////////////////
-  if (on_feedback) {
-    on_feedback(Stage::kSegmentation);
-  }
-  ClientResponse<SegmentationResponse> seg_resp;
-  RunSegmentationStage(SegmentationRequest{seat.seat_id, CaptureHandle{}, MaskHandle{}},
-                       [&seg_resp](ClientResponse<SegmentationResponse> resp) { seg_resp = std::move(resp); });
-  if (seg_resp.status != ResponseStatus::kOk || !seg_resp.resp.has_value()) {
-    res.err_code = kErrSegUnavailable;
+  const auto frame = impl_->frame_mgr_->Acquire();
+  if (!frame.has_value()) {
+    LogError("VisionControllerV1 goal 실패 : 프레임 획득 실패 (seat_id {})", seat.seat_id);
+    res.err_code = kErrShmError;
     if (on_complete) {
       on_complete(res);
     }
     return;
   }
-  if (seg_resp.resp->err_code != 0u) {
-    res.err_code = seg_resp.resp->err_code;
-    if (on_complete) {
-      on_complete(res);
-    }
-    return;
-  }
-  ///////////////////////////////////////////////////////////////////////////////////////////////
 
-  /////////////////////////////////// Stage 3: polishing ////////////////////////////////////////
-  if (on_feedback) {
-    on_feedback(Stage::kPolishing);
+  {
+    FrameReleaseGuard release_guard(*impl_->frame_mgr_);
+
+    do {
+      if (on_feedback) {
+        on_feedback(Stage::kCapture);
+      }
+      ClientResponse<CaptureResponse> cap_resp;
+      RunCameraStage(CaptureRequest{seat.seat_id, frame->cap}, cap_resp);
+      if (cap_resp.status != ResponseStatus::kOk || !cap_resp.resp.has_value()) {
+        res.err_code = kErrCameraUnavailable;
+        break;
+      }
+      if (cap_resp.resp->err_code != 0u) {
+        res.err_code = cap_resp.resp->err_code;
+        break;
+      }
+
+      if (on_feedback) {
+        on_feedback(Stage::kSegmentation);
+      }
+      ClientResponse<SegmentationResponse> seg_resp;
+      RunSegmentationStage(SegmentationRequest{seat.seat_id, frame->cap, frame->mask}, seg_resp);
+      if (seg_resp.status != ResponseStatus::kOk || !seg_resp.resp.has_value()) {
+        res.err_code = kErrSegUnavailable;
+        break;
+      }
+      if (seg_resp.resp->err_code != 0u) {
+        res.err_code = seg_resp.resp->err_code;
+        break;
+      }
+
+      if (on_feedback) {
+        on_feedback(Stage::kPolishing);
+      }
+      ClientResponse<PolishingResponse> pol_resp;
+      RunPolishingStage(PolishingRequest{seat, frame->cap, frame->mask}, pol_resp);
+      if (pol_resp.status != ResponseStatus::kOk || !pol_resp.resp.has_value()) {
+        res.err_code = kErrPolishUnavailable;
+        break;
+      }
+      res.err_code = pol_resp.resp->err_code;
+      res.routes   = std::move(pol_resp.resp->routes);
+    } while (false);
   }
-  ClientResponse<PolishingResponse> pol_resp;
-  RunPolishingStage(PolishingRequest{seat, CaptureHandle{}, MaskHandle{}},
-                    [&pol_resp](ClientResponse<PolishingResponse> resp) { pol_resp = std::move(resp); });
-  if (pol_resp.status != ResponseStatus::kOk || !pol_resp.resp.has_value()) {
-    res.err_code = kErrPolishUnavailable;
-    if (on_complete) {
-      on_complete(res);
-    }
-    return;
-  }
-  res.err_code = pol_resp.resp->err_code;
-  res.routes   = std::move(pol_resp.resp->routes);
+
   if (on_complete) {
     on_complete(res);
   }
-  ///////////////////////////////////////////////////////////////////////////////////////////////
 }
 
 auto VisionControllerV1::CancelGoal(GoalId) -> bool { return false; }
 
-auto VisionControllerV1::RunCameraStage(const CaptureRequest&  req,
-                                        CameraCompleteCallback on_complete) -> void {
-  ClientResponse<CaptureResponse> resp{ResponseStatus::kUnavailable, std::nullopt};
-  if (impl_->cam_client_) {
-    LogInfo("VisionControllerV1 Stage 1 (camera) 요청 : seat_id {}", req.seat_id);
-    resp = impl_->cam_client_->RequestCapture(req);
+auto VisionControllerV1::RunCameraStage(const CaptureRequest&            req,
+                                        ClientResponse<CaptureResponse>& resp) -> void {
+  if (!impl_->cam_client_) {
+    resp = ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt};
+    return;
   }
-  if (on_complete) {
-    on_complete(std::move(resp));
-  }
+  LogInfo("VisionControllerV1 Stage 1 (camera) 요청 : seat_id {}", req.seat_id);
+  resp = impl_->cam_client_->RequestCapture(req);
 }
 
-auto VisionControllerV1::RunSegmentationStage(const SegmentationRequest&   req,
-                                              SegmentationCompleteCallback on_complete) -> void {
-  ClientResponse<SegmentationResponse> resp{ResponseStatus::kUnavailable, std::nullopt};
-  if (impl_->seg_client_) {
-    LogInfo("VisionControllerV1 Stage 2 (segmentation) 요청 : seat_id {}", req.seat_id);
-    resp = impl_->seg_client_->RequestSegmentation(req);
+auto VisionControllerV1::RunSegmentationStage(const SegmentationRequest&            req,
+                                              ClientResponse<SegmentationResponse>& resp) -> void {
+  if (!impl_->seg_client_) {
+    resp = ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt};
+    return;
   }
-  if (on_complete) {
-    on_complete(std::move(resp));
-  }
+  LogInfo("VisionControllerV1 Stage 2 (segmentation) 요청 : seat_id {}", req.seat_id);
+  resp = impl_->seg_client_->RequestSegmentation(req);
 }
 
-auto VisionControllerV1::RunPolishingStage(const PolishingRequest&   req,
-                                           PolishingCompleteCallback on_complete) -> void {
-  ClientResponse<PolishingResponse> resp{ResponseStatus::kUnavailable, std::nullopt};
-  if (impl_->pol_client_) {
-    LogInfo("VisionControllerV1 Stage 3 (polishing) 요청 : seat_id {}", req.seat.seat_id);
-    resp = impl_->pol_client_->RequestPolishing(req);
+auto VisionControllerV1::RunPolishingStage(const PolishingRequest&            req,
+                                           ClientResponse<PolishingResponse>& resp) -> void {
+  if (!impl_->pol_client_) {
+    resp = ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt};
+    return;
   }
-  if (on_complete) {
-    on_complete(std::move(resp));
-  }
+  LogInfo("VisionControllerV1 Stage 3 (polishing) 요청 : seat_id {}", req.seat.seat_id);
+  resp = impl_->pol_client_->RequestPolishing(req);
 }
 
 } // namespace vision

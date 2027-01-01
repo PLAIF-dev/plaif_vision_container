@@ -259,7 +259,7 @@ TEST(FrameManagerV1Test,
 
   const auto frame = mgr->Acquire();
   ASSERT_TRUE(frame.has_value());
-  EXPECT_EQ(frame->capture.bytes, 64u);
+  EXPECT_EQ(frame->cap.bytes, 64u);
   EXPECT_EQ(frame->mask.bytes, 32u);
 
   EXPECT_FALSE(mgr->Initialize(128u, 64u));
@@ -269,8 +269,8 @@ TEST(FrameManagerV1Test,
   mgr->Release();
   const auto after_dup = mgr->Acquire();
   ASSERT_TRUE(after_dup.has_value());
-  EXPECT_EQ(after_dup->capture.key, frame->capture.key);
-  EXPECT_EQ(after_dup->capture.bytes, 64u);
+  EXPECT_EQ(after_dup->cap.key, frame->cap.key);
+  EXPECT_EQ(after_dup->cap.bytes, 64u);
   EXPECT_EQ(after_dup->mask.key, frame->mask.key);
   EXPECT_EQ(after_dup->mask.bytes, 32u);
 }
@@ -284,8 +284,8 @@ TEST(FrameManagerV1Test,
 
   const auto frame_1 = mgr->Acquire();
   ASSERT_TRUE(frame_1.has_value());
-  EXPECT_EQ(frame_1->capture.key, "shm://capture-1");
-  EXPECT_EQ(frame_1->capture.bytes, 64u);
+  EXPECT_EQ(frame_1->cap.key, "shm://capture-1");
+  EXPECT_EQ(frame_1->cap.bytes, 64u);
   EXPECT_EQ(frame_1->mask.key, "shm://mask-1");
   EXPECT_EQ(frame_1->mask.bytes, 32u);
 
@@ -293,8 +293,8 @@ TEST(FrameManagerV1Test,
 
   const auto frame_2 = mgr->Acquire();
   ASSERT_TRUE(frame_2.has_value());
-  EXPECT_EQ(frame_2->capture.key, "shm://capture-1");
-  EXPECT_EQ(frame_2->capture.bytes, 64u);
+  EXPECT_EQ(frame_2->cap.key, "shm://capture-1");
+  EXPECT_EQ(frame_2->cap.bytes, 64u);
   EXPECT_EQ(frame_2->mask.key, "shm://mask-1");
   EXPECT_EQ(frame_2->mask.bytes, 32u);
 
@@ -321,8 +321,8 @@ TEST(FrameManagerV1Test,
   mgr->Release();
   const auto still_initialized = mgr->Acquire();
   ASSERT_TRUE(still_initialized.has_value());
-  EXPECT_EQ(still_initialized->capture.key, first->capture.key);
-  EXPECT_EQ(still_initialized->capture.bytes, 64u);
+  EXPECT_EQ(still_initialized->cap.key, first->cap.key);
+  EXPECT_EQ(still_initialized->cap.bytes, 64u);
   EXPECT_EQ(still_initialized->mask.key, first->mask.key);
   EXPECT_EQ(still_initialized->mask.bytes, 32u);
 
@@ -334,8 +334,8 @@ TEST(FrameManagerV1Test,
   ASSERT_TRUE(mgr->Initialize(128u, 64u));
   const auto resized = mgr->Acquire();
   ASSERT_TRUE(resized.has_value());
-  EXPECT_NE(resized->capture.key, first->capture.key);
-  EXPECT_EQ(resized->capture.bytes, 128u);
+  EXPECT_NE(resized->cap.key, first->cap.key);
+  EXPECT_EQ(resized->cap.bytes, 128u);
   EXPECT_NE(resized->mask.key, first->mask.key);
   EXPECT_EQ(resized->mask.bytes, 64u);
 }
@@ -349,18 +349,18 @@ TEST(ProcessFrameStorageTest,
 
   const auto frame_1 = mgr->Acquire();
   ASSERT_TRUE(frame_1.has_value());
-  EXPECT_FALSE(frame_1->capture.key.empty());
+  EXPECT_FALSE(frame_1->cap.key.empty());
   EXPECT_FALSE(frame_1->mask.key.empty());
-  EXPECT_NE(frame_1->capture.key, frame_1->mask.key);
-  EXPECT_EQ(frame_1->capture.bytes, 64u);
+  EXPECT_NE(frame_1->cap.key, frame_1->mask.key);
+  EXPECT_EQ(frame_1->cap.bytes, 64u);
   EXPECT_EQ(frame_1->mask.bytes, 32u);
 
-  const auto cap_addr_1  = ProcessFrameStorage::DecodeAddress(frame_1->capture.key);
+  const auto cap_addr_1  = ProcessFrameStorage::DecodeAddress(frame_1->cap.key);
   const auto mask_addr_1 = ProcessFrameStorage::DecodeAddress(frame_1->mask.key);
   ASSERT_TRUE(cap_addr_1.has_value());
   ASSERT_TRUE(mask_addr_1.has_value());
 
-  const bool capture_before_mask = (*cap_addr_1 <= *mask_addr_1) && (*mask_addr_1 - *cap_addr_1 >= frame_1->capture.bytes);
+  const bool capture_before_mask = (*cap_addr_1 <= *mask_addr_1) && (*mask_addr_1 - *cap_addr_1 >= frame_1->cap.bytes);
   const bool mask_before_capture = (*mask_addr_1 <= *cap_addr_1) && (*cap_addr_1 - *mask_addr_1 >= frame_1->mask.bytes);
   EXPECT_TRUE(capture_before_mask || mask_before_capture);
 
@@ -375,8 +375,8 @@ TEST(ProcessFrameStorageTest,
 
   const auto frame_2 = mgr->Acquire();
   ASSERT_TRUE(frame_2.has_value());
-  EXPECT_EQ(frame_2->capture.key, frame_1->capture.key);
-  EXPECT_EQ(frame_2->capture.bytes, frame_1->capture.bytes);
+  EXPECT_EQ(frame_2->cap.key, frame_1->cap.key);
+  EXPECT_EQ(frame_2->cap.bytes, frame_1->cap.bytes);
   EXPECT_EQ(frame_2->mask.key, frame_1->mask.key);
   EXPECT_EQ(frame_2->mask.bytes, frame_1->mask.bytes);
 
@@ -393,9 +393,9 @@ TEST(ProcessFrameStorageTest,
 
   const auto resized = mgr->Acquire();
   ASSERT_TRUE(resized.has_value());
-  EXPECT_EQ(resized->capture.bytes, 128u);
+  EXPECT_EQ(resized->cap.bytes, 128u);
   EXPECT_EQ(resized->mask.bytes, 64u);
-  EXPECT_TRUE(ProcessFrameStorage::DecodeAddress(resized->capture.key).has_value());
+  EXPECT_TRUE(ProcessFrameStorage::DecodeAddress(resized->cap.key).has_value());
   EXPECT_TRUE(ProcessFrameStorage::DecodeAddress(resized->mask.key).has_value());
 }
 

@@ -31,10 +31,9 @@ struct PolishingClientRos2Impl final {
 PolishingClientRos2::PolishingClientRos2(rclcpp::Node&                          node,
                                          std::shared_ptr<rclcpp::CallbackGroup> cb_group)
     : impl_(std::make_shared<PolishingClientRos2Impl>()) {
-  impl_->plan_client_ = node.create_client<RequestPolishingSrv>(
-      kPlanService,
-      rclcpp::ServicesQoS(),
-      cb_group);
+  impl_->plan_client_ = node.create_client<RequestPolishingSrv>(kPlanService,
+                                                                rclcpp::ServicesQoS(),
+                                                                cb_group);
 }
 
 PolishingClientRos2::~PolishingClientRos2() {

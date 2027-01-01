@@ -11,7 +11,7 @@ class IFrameStorage {
  public:
   virtual ~IFrameStorage() = default;
 
-  [[nodiscard]] virtual auto Allocate(std::uint64_t capture_bytes,
+  [[nodiscard]] virtual auto Allocate(std::uint64_t cap_bytes,
                                       std::uint64_t mask_bytes) -> std::optional<Frame> = 0;
   virtual auto               Deallocate() -> void                                       = 0;
 };

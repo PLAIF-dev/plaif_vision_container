@@ -36,19 +36,19 @@ ProcessFrameStorage::ProcessFrameStorage() = default;
 
 ProcessFrameStorage::~ProcessFrameStorage() = default;
 
-auto ProcessFrameStorage::Allocate(std::uint64_t capture_bytes,
+auto ProcessFrameStorage::Allocate(std::uint64_t cap_bytes,
                                    std::uint64_t mask_bytes) -> std::optional<Frame> {
-  if (capture_buf_ || mask_buf_) {
+  if (cap_buf_ || mask_buf_) {
     return std::nullopt;
   }
-  if (capture_bytes == 0u || mask_bytes == 0u) {
+  if (cap_bytes == 0u || mask_bytes == 0u) {
     return std::nullopt;
   }
   constexpr auto kMaxAllocBytes = static_cast<std::uint64_t>(std::numeric_limits<std::ptrdiff_t>::max());
-  if (capture_bytes > kMaxAllocBytes || mask_bytes > kMaxAllocBytes) {
+  if (cap_bytes > kMaxAllocBytes || mask_bytes > kMaxAllocBytes) {
     return std::nullopt;
   }
-  std::unique_ptr<std::byte[]> cap(new (std::nothrow) std::byte[static_cast<std::size_t>(capture_bytes)]());
+  std::unique_ptr<std::byte[]> cap(new (std::nothrow) std::byte[static_cast<std::size_t>(cap_bytes)]());
   if (!cap) {
     return std::nullopt;
   }
@@ -61,16 +61,16 @@ auto ProcessFrameStorage::Allocate(std::uint64_t capture_bytes,
   if (cap_key.empty() || mask_key.empty()) {
     return std::nullopt;
   }
-  capture_buf_ = std::move(cap);
-  mask_buf_    = std::move(mask);
+  cap_buf_  = std::move(cap);
+  mask_buf_ = std::move(mask);
   return Frame{
-      CaptureHandle{std::move(cap_key), capture_bytes},
+      CaptureHandle{std::move(cap_key), cap_bytes},
       MaskHandle{std::move(mask_key), mask_bytes},
   };
 }
 
 auto ProcessFrameStorage::Deallocate() -> void {
-  capture_buf_.reset();
+  cap_buf_.reset();
   mask_buf_.reset();
 }
 

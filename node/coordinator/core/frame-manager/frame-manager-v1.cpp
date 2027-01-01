@@ -9,21 +9,21 @@ FrameManagerV1::FrameManagerV1(std::shared_ptr<IFrameStorage> storage)
 
 FrameManagerV1::~FrameManagerV1() { Deinitialize(); }
 
-auto FrameManagerV1::Initialize(std::uint64_t capture_bytes,
+auto FrameManagerV1::Initialize(std::uint64_t cap_bytes,
                                 std::uint64_t mask_bytes) -> bool {
-  if (!storage_ || capture_bytes == 0u || mask_bytes == 0u) {
+  if (!storage_ || cap_bytes == 0u || mask_bytes == 0u) {
     return false;
   }
   State expected = State::kUninitialized;
   if (!state_.compare_exchange_strong(expected, State::kInitializing, std::memory_order_acq_rel, std::memory_order_relaxed)) {
     return false;
   }
-  auto allocated = storage_->Allocate(capture_bytes, mask_bytes);
+  auto allocated = storage_->Allocate(cap_bytes, mask_bytes);
   if (!allocated.has_value()) {
     state_.store(State::kUninitialized, std::memory_order_release);
     return false;
   }
-  if (allocated->capture.key.empty() || allocated->mask.key.empty() || allocated->capture.key == allocated->mask.key || allocated->capture.bytes != capture_bytes || allocated->mask.bytes != mask_bytes) {
+  if (allocated->cap.key.empty() || allocated->mask.key.empty() || allocated->cap.key == allocated->mask.key || allocated->cap.bytes != cap_bytes || allocated->mask.bytes != mask_bytes) {
     storage_->Deallocate();
     state_.store(State::kUninitialized, std::memory_order_release);
     return false;
