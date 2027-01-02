@@ -12,8 +12,6 @@ class Node;
 
 namespace vision::ros2 {
 
-struct CameraClientRos2Impl;
-
 class CameraClientRos2 final : public ICameraClient {
  public:
   CameraClientRos2(rclcpp::Node&                          node,
@@ -31,7 +29,8 @@ class CameraClientRos2 final : public ICameraClient {
   [[nodiscard]] auto RequestCapture(const CaptureRequest& req) -> ClientResponse<CaptureResponse> override;
 
  private:
-  std::shared_ptr<CameraClientRos2Impl> impl_;
+  class Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 } // namespace vision::ros2

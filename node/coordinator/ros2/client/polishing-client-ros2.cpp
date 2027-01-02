@@ -13,39 +13,31 @@
 #include <utility>
 #include <vector>
 
+#include "client/polishing-client-ros2-impl.h"
+
 namespace vision::ros2 {
 
 namespace {
-
-using RequestPolishingSrv = plaif_vision_msgs::srv::RequestPolishing;
 
 constexpr const char*  kPlanService      = "vision/polishing/plan";
 constexpr std::int64_t kRequestTimeoutMs = 30000;
 
 } // namespace
 
-struct PolishingClientRos2Impl final {
-  rclcpp::Client<RequestPolishingSrv>::SharedPtr plan_client_;
-};
+PolishingClientRos2::Impl::Impl(rclcpp::Node&                          node,
+                                std::shared_ptr<rclcpp::CallbackGroup> cb_group)
+    : plan_client_(node.create_client<RequestPolishingSrv>(kPlanService,
+                                                           rclcpp::ServicesQoS(),
+                                                           cb_group)) {}
 
-PolishingClientRos2::PolishingClientRos2(rclcpp::Node&                          node,
-                                         std::shared_ptr<rclcpp::CallbackGroup> cb_group)
-    : impl_(std::make_shared<PolishingClientRos2Impl>()) {
-  impl_->plan_client_ = node.create_client<RequestPolishingSrv>(kPlanService,
-                                                                rclcpp::ServicesQoS(),
-                                                                cb_group);
-}
+PolishingClientRos2::Impl::~Impl() { plan_client_.reset(); }
 
-PolishingClientRos2::~PolishingClientRos2() {
-  impl_->plan_client_.reset();
-}
-
-auto PolishingClientRos2::RequestPolishing(const PolishingRequest& req) -> ClientResponse<PolishingResponse> {
-  if (!impl_->plan_client_) {
+auto PolishingClientRos2::Impl::RequestPolishing(const PolishingRequest& req) -> ClientResponse<PolishingResponse> {
+  if (!plan_client_) {
     return ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt};
   }
 
-  if (!impl_->plan_client_->service_is_ready()) {
+  if (!plan_client_->service_is_ready()) {
     LogWarning("polishing 경로 서비스 미준비 : seat_id {}", req.seat.seat_id);
     return ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt};
   }
@@ -68,14 +60,14 @@ auto PolishingClientRos2::RequestPolishing(const PolishingRequest& req) -> Clien
           req.mask_handle.key,
           req.mask_handle.bytes);
 
-  auto future = impl_->plan_client_->async_send_request(ros_req);
-  if (future.wait_for(std::chrono::milliseconds(kRequestTimeoutMs)) != std::future_status::ready) {
-    impl_->plan_client_->remove_pending_request(future.request_id);
+  auto fut = plan_client_->async_send_request(ros_req);
+  if (fut.wait_for(std::chrono::milliseconds(kRequestTimeoutMs)) != std::future_status::ready) {
+    plan_client_->remove_pending_request(fut.request_id);
     LogWarning("polishing 경로 응답 시간 초과 : seat_id {}", req.seat.seat_id);
     return ClientResponse<PolishingResponse>{ResponseStatus::kTransportError, std::nullopt};
   }
 
-  const auto resp = future.get();
+  const auto resp = fut.get();
   if (!resp) {
     LogWarning("polishing 경로 응답 오류 : seat_id {}", req.seat.seat_id);
     return ClientResponse<PolishingResponse>{ResponseStatus::kTransportError, std::nullopt};
@@ -87,11 +79,17 @@ auto PolishingClientRos2::RequestPolishing(const PolishingRequest& req) -> Clien
   for (const auto& route : resp->routes) {
     payload.routes.push_back(CellRoute{route.cell, route.route_json});
   }
-  LogInfo("polishing 경로 응답 수신 : seat_id {}, error_code {}, routes {}",
-          req.seat.seat_id,
-          static_cast<unsigned>(payload.err_code),
-          payload.routes.size());
+  LogInfo("polishing 경로 응답 수신 : seat_id {}, error_code {}, routes {}", req.seat.seat_id, static_cast<unsigned>(payload.err_code), payload.routes.size());
   return ClientResponse<PolishingResponse>{ResponseStatus::kOk, std::move(payload)};
 }
+
+PolishingClientRos2::PolishingClientRos2(rclcpp::Node&                          node,
+                                         std::shared_ptr<rclcpp::CallbackGroup> cb_group)
+    : impl_(std::make_unique<Impl>(node,
+                                   std::move(cb_group))) {}
+
+PolishingClientRos2::~PolishingClientRos2() = default;
+
+auto PolishingClientRos2::RequestPolishing(const PolishingRequest& req) -> ClientResponse<PolishingResponse> { return impl_->RequestPolishing(req); }
 
 } // namespace vision::ros2

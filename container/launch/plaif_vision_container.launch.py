@@ -11,25 +11,25 @@ def generate_launch_description():
         executable="component_container_mt",
         composable_node_descriptions=[
             ComposableNode(
-                package="plaif_coordinator",
+                package="plaif_vision_coordinator",
                 plugin="vision::ros2::CoordinatorNode",
                 name="coordinator_node",
                 extra_arguments=[{"use_intra_process_comms": True}],
             ),
             ComposableNode(
-                package="plaif_camera",
+                package="plaif_vision_camera",
                 plugin="vision::ros2::CameraNode",
                 name="camera_node",
                 extra_arguments=[{"use_intra_process_comms": True}],
             ),
             ComposableNode(
-                package="plaif_segmentation",
+                package="plaif_vision_segmentation",
                 plugin="vision::ros2::SegmentationNode",
                 name="segmentation_node",
                 extra_arguments=[{"use_intra_process_comms": True}],
             ),
             ComposableNode(
-                package="plaif_polishing",
+                package="plaif_vision_polishing",
                 plugin="vision::ros2::PolishingNode",
                 name="polishing_node",
                 extra_arguments=[{"use_intra_process_comms": True}],

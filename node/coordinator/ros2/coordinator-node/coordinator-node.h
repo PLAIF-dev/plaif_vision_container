@@ -1,5 +1,7 @@
 #pragma once
 
+#include <plaif_vision_storage/interface/block-storage.h>
+
 #include <atomic>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
@@ -31,11 +33,13 @@ class CoordinatorNode final : public rclcpp::Node {
   auto RunStartupInit() -> void;
   auto ShutdownPlaifLogger() -> void;
 
-  rclcpp::CallbackGroup::SharedPtr        client_cb_group_;
-  std::shared_ptr<CameraClientRos2>       cam_client_;
-  std::shared_ptr<SegmentationClientRos2> seg_client_;
-  std::shared_ptr<PolishingClientRos2>    pol_client_;
-  std::unique_ptr<VisionEndpointRos2>     endpoint_;
+  rclcpp::CallbackGroup::SharedPtr               client_cb_group_;
+  rclcpp::CallbackGroup::SharedPtr               storage_cb_group_;
+  std::shared_ptr<plaif::storage::IBlockStorage> block_storage_;
+  std::shared_ptr<CameraClientRos2>              cam_client_;
+  std::shared_ptr<SegmentationClientRos2>        seg_client_;
+  std::shared_ptr<PolishingClientRos2>           pol_client_;
+  std::unique_ptr<VisionEndpointRos2>            endpoint_;
 
   std::atomic<bool> stopping_{false};
   std::thread       init_thread_;

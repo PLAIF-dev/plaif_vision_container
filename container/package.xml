@@ -9,10 +9,10 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <depend>plaif_camera</depend>
-  <depend>plaif_coordinator</depend>
-  <depend>plaif_polishing</depend>
-  <depend>plaif_segmentation</depend>
+  <depend>plaif_vision_camera</depend>
+  <depend>plaif_vision_coordinator</depend>
+  <depend>plaif_vision_polishing</depend>
+  <depend>plaif_vision_segmentation</depend>
   <depend>rclcpp_components</depend>
 
   <exec_depend>launch</exec_depend>
@@ -21,6 +21,7 @@
   <test_depend>composition_interfaces</test_depend>
   <test_depend>libgtest-dev</test_depend>
   <test_depend>plaif_steam_msgs</test_depend>
+  <test_depend>plaif_vision_msgs</test_depend>
   <test_depend>rclcpp</test_depend>
   <test_depend>rclcpp_action</test_depend>
 

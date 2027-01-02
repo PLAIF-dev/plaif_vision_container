@@ -1,6 +1,7 @@
 #include "vision-controller/vision-controller-v1.h"
 
 #include <gtest/gtest.h>
+#include <plaif_vision_storage/interface/block-storage.h>
 
 #include <cstdint>
 #include <functional>
@@ -12,12 +13,60 @@
 
 #include "camera-client.h"
 #include "frame-manager/frame-manager-v1.h"
-#include "frame-storage/process-frame-storage.h"
 #include "polishing-client.h"
 #include "segmentation-client.h"
 
 namespace vision {
 namespace {
+
+using plaif::storage::BlockHandle;
+using plaif::storage::BlockId;
+using plaif::storage::IBlockStorage;
+
+class FakeBlockStorage final : public IBlockStorage {
+ public:
+  auto Allocate(std::uint64_t bytes) -> std::optional<BlockId> override {
+    if (initialized_ || bytes == 0u) {
+      return std::nullopt;
+    }
+    const auto id = static_cast<BlockId>(reservations_.size());
+    reservations_.push_back(bytes);
+    return id;
+  }
+
+  auto Initialize() -> bool override {
+    if (initialized_) {
+      return false;
+    }
+    ++gen_;
+    slots_.clear();
+    slots_.reserve(reservations_.size());
+    for (std::size_t idx = 0u; idx < reservations_.size(); ++idx) {
+      slots_.push_back(BlockHandle{"blk://fake:" + std::to_string(idx) + ":" + std::to_string(gen_), reservations_[idx]});
+    }
+    initialized_ = true;
+    return true;
+  }
+
+  auto Deinitialize() -> void override {
+    slots_.clear();
+    reservations_.clear();
+    initialized_ = false;
+  }
+
+  auto GetHandle(BlockId id) const -> std::optional<BlockHandle> override {
+    if (!initialized_ || static_cast<std::size_t>(id) >= slots_.size()) {
+      return std::nullopt;
+    }
+    return slots_[static_cast<std::size_t>(id)];
+  }
+
+ private:
+  int                        gen_{0};
+  bool                       initialized_{false};
+  std::vector<std::uint64_t> reservations_;
+  std::vector<BlockHandle>   slots_;
+};
 
 class FakeCameraClient final : public ICameraClient {
  public:
@@ -155,8 +204,9 @@ class FakePolishingClient final : public IPolishingClient {
 };
 
 // node/coordinator/test/p0-b/plan.md P0-B B1
-TEST(VisionControllerV1Test, RunCameraStageWritesCaptureResponse) {
-  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+TEST(VisionControllerV1Test,
+     RunCameraStageWritesCaptureResponse) {
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>();
   auto               seg       = std::make_shared<FakeSegmentationClient>();
   auto               pol       = std::make_shared<FakePolishingClient>();
@@ -181,8 +231,9 @@ TEST(VisionControllerV1Test, RunCameraStageWritesCaptureResponse) {
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B2
-TEST(VisionControllerV1Test, RunSegmentationStageWritesSegmentationResponse) {
-  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+TEST(VisionControllerV1Test,
+     RunSegmentationStageWritesSegmentationResponse) {
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>();
   auto               seg       = std::make_shared<FakeSegmentationClient>();
   auto               pol       = std::make_shared<FakePolishingClient>();
@@ -209,8 +260,9 @@ TEST(VisionControllerV1Test, RunSegmentationStageWritesSegmentationResponse) {
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B3
-TEST(VisionControllerV1Test, RunPolishingStageWritesPolishingResponse) {
-  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+TEST(VisionControllerV1Test,
+     RunPolishingStageWritesPolishingResponse) {
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>();
   auto               seg       = std::make_shared<FakeSegmentationClient>();
   auto               pol       = std::make_shared<FakePolishingClient>();
@@ -245,9 +297,10 @@ TEST(VisionControllerV1Test, RunPolishingStageWritesPolishingResponse) {
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B4
-TEST(VisionControllerV1Test, StartGoalRunsThreeStagesInOrderAndReturnsCellRoutes) {
+TEST(VisionControllerV1Test,
+     StartGoalRunsThreeStagesInOrderAndReturnsCellRoutes) {
   auto               order     = std::make_shared<std::vector<std::string>>();
-  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+  auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
   auto               cam       = std::make_shared<FakeCameraClient>(order);
   auto               seg       = std::make_shared<FakeSegmentationClient>(order);
   auto               pol       = std::make_shared<FakePolishingClient>(order);
@@ -258,24 +311,19 @@ TEST(VisionControllerV1Test, StartGoalRunsThreeStagesInOrderAndReturnsCellRoutes
   ASSERT_TRUE(init_frame.has_value());
   const CaptureHandle expected_cap  = init_frame->cap;
   const MaskHandle    expected_mask = init_frame->mask;
+  EXPECT_FALSE(expected_cap.key.empty());
+  EXPECT_FALSE(expected_mask.key.empty());
+  EXPECT_NE(expected_cap.key, expected_mask.key);
   EXPECT_EQ(expected_cap.bytes, 4096u);
   EXPECT_EQ(expected_mask.bytes, 1024u);
-  EXPECT_TRUE(ProcessFrameStorage::DecodeAddress(expected_cap.key).has_value());
-  EXPECT_TRUE(ProcessFrameStorage::DecodeAddress(expected_mask.key).has_value());
   frame_mgr->Release();
 
   bool held_in_cam = false;
   bool held_in_seg = false;
   bool held_in_pol = false;
-  cam->SetOnRequest([&frame_mgr, &held_in_cam]() {
-    held_in_cam = !frame_mgr->Acquire().has_value();
-  });
-  seg->SetOnRequest([&frame_mgr, &held_in_seg]() {
-    held_in_seg = !frame_mgr->Acquire().has_value();
-  });
-  pol->SetOnRequest([&frame_mgr, &held_in_pol]() {
-    held_in_pol = !frame_mgr->Acquire().has_value();
-  });
+  cam->SetOnRequest([&frame_mgr, &held_in_cam]() { held_in_cam = !frame_mgr->Acquire().has_value(); });
+  seg->SetOnRequest([&frame_mgr, &held_in_seg]() { held_in_seg = !frame_mgr->Acquire().has_value(); });
+  pol->SetOnRequest([&frame_mgr, &held_in_pol]() { held_in_pol = !frame_mgr->Acquire().has_value(); });
 
   const SeatInfo             seat{"SEAT-B4", 2u, 1u, 2u, 3u};
   std::vector<Stage>         stages;
@@ -339,8 +387,9 @@ TEST(VisionControllerV1Test, StartGoalRunsThreeStagesInOrderAndReturnsCellRoutes
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B5
-TEST(VisionControllerV1Test, StartGoalPreservesPartialRoutesWhenPolishingReturnsNonZeroErrorCode) {
-  auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+TEST(VisionControllerV1Test,
+     StartGoalPreservesPartialRoutesWhenPolishingReturnsNonZeroErrorCode) {
+  auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
   auto cam       = std::make_shared<FakeCameraClient>();
   auto seg       = std::make_shared<FakeSegmentationClient>();
   auto pol       = std::make_shared<FakePolishingClient>();
@@ -385,9 +434,10 @@ TEST(VisionControllerV1Test, StartGoalPreservesPartialRoutesWhenPolishingReturns
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B6
-TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAndCancelReturnsFalse) {
+TEST(VisionControllerV1Test,
+     StartGoalStopsEarlyOnCameraOrSegmentationFailureAndCancelReturnsFalse) {
   {
-    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto cam       = std::make_shared<FakeCameraClient>();
     auto seg       = std::make_shared<FakeSegmentationClient>();
     auto pol       = std::make_shared<FakePolishingClient>();
@@ -421,7 +471,7 @@ TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAnd
   }
 
   {
-    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto cam       = std::make_shared<FakeCameraClient>();
     auto seg       = std::make_shared<FakeSegmentationClient>();
     auto pol       = std::make_shared<FakePolishingClient>();
@@ -457,7 +507,7 @@ TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAnd
   }
 
   {
-    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto cam       = std::make_shared<FakeCameraClient>();
     auto seg       = std::make_shared<FakeSegmentationClient>();
     auto pol       = std::make_shared<FakePolishingClient>();
@@ -494,9 +544,10 @@ TEST(VisionControllerV1Test, StartGoalStopsEarlyOnCameraOrSegmentationFailureAnd
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B7
-TEST(VisionControllerV1Test, InitializeQueriesPayloadSizesInitializesFrameManagerAndDeinitializes) {
+TEST(VisionControllerV1Test,
+     InitializeQueriesPayloadSizesInitializesFrameManagerAndDeinitializes) {
   auto size_order = std::make_shared<std::vector<std::string>>();
-  auto frame_mgr  = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+  auto frame_mgr  = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
   auto cam        = std::make_shared<FakeCameraClient>();
   auto seg        = std::make_shared<FakeSegmentationClient>();
   auto pol        = std::make_shared<FakePolishingClient>();
@@ -540,7 +591,8 @@ TEST(VisionControllerV1Test, InitializeQueriesPayloadSizesInitializesFrameManage
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B8
-TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManagerOnFailure) {
+TEST(VisionControllerV1Test,
+     InitializeFailsClosedWithoutInitializingFrameManagerOnFailure) {
   {
     auto               cam = std::make_shared<FakeCameraClient>();
     auto               seg = std::make_shared<FakeSegmentationClient>();
@@ -552,7 +604,7 @@ TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManage
   }
 
   {
-    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto               seg       = std::make_shared<FakeSegmentationClient>();
     auto               pol       = std::make_shared<FakePolishingClient>();
     VisionControllerV1 ctrl(frame_mgr, nullptr, seg, pol);
@@ -562,7 +614,7 @@ TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManage
   }
 
   {
-    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto               cam       = std::make_shared<FakeCameraClient>();
     auto               pol       = std::make_shared<FakePolishingClient>();
     VisionControllerV1 ctrl(frame_mgr, cam, nullptr, pol);
@@ -578,7 +630,7 @@ TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManage
       ClientResponse<CapturePayloadSizeResponse>{ResponseStatus::kOk, CapturePayloadSizeResponse{0u, 0u}},
   };
   for (const auto& failure : cam_failures) {
-    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto cam       = std::make_shared<FakeCameraClient>();
     auto seg       = std::make_shared<FakeSegmentationClient>();
     auto pol       = std::make_shared<FakePolishingClient>();
@@ -598,7 +650,7 @@ TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManage
       ClientResponse<MaskPayloadSizeResponse>{ResponseStatus::kOk, MaskPayloadSizeResponse{0u, 0u}},
   };
   for (const auto& failure : seg_failures) {
-    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto cam       = std::make_shared<FakeCameraClient>();
     auto seg       = std::make_shared<FakeSegmentationClient>();
     auto pol       = std::make_shared<FakePolishingClient>();
@@ -624,7 +676,7 @@ TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManage
   }
 
   {
-    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto               cam       = std::make_shared<FakeCameraClient>();
     auto               seg       = std::make_shared<FakeSegmentationClient>();
     auto               pol       = std::make_shared<FakePolishingClient>();
@@ -641,7 +693,8 @@ TEST(VisionControllerV1Test, InitializeFailsClosedWithoutInitializingFrameManage
 }
 
 // node/coordinator/test/p0-b/plan.md P0-B B9
-TEST(VisionControllerV1Test, StartGoalFailsClosedWhenFrameAcquireFails) {
+TEST(VisionControllerV1Test,
+     StartGoalFailsClosedWhenFrameAcquireFails) {
   {
     auto                       cam = std::make_shared<FakeCameraClient>();
     auto                       seg = std::make_shared<FakeSegmentationClient>();
@@ -651,10 +704,7 @@ TEST(VisionControllerV1Test, StartGoalFailsClosedWhenFrameAcquireFails) {
     std::optional<RouteResult> completed;
 
     ASSERT_TRUE(ctrl.TryAcceptGoal(1u, SeatInfo{"SEAT-B9-NULL", 1u, 1u, 1u, 1u}));
-    ctrl.StartGoal(
-        1u,
-        [&stages](Stage stage) { stages.push_back(stage); },
-        [&completed](const RouteResult& res) { completed = res; });
+    ctrl.StartGoal(1u, [&stages](Stage stage) { stages.push_back(stage); }, [&completed](const RouteResult& res) { completed = res; });
 
     EXPECT_TRUE(stages.empty());
     EXPECT_EQ(cam->RequestCount(), 0);
@@ -667,7 +717,7 @@ TEST(VisionControllerV1Test, StartGoalFailsClosedWhenFrameAcquireFails) {
   }
 
   {
-    auto                       frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto                       frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto                       cam       = std::make_shared<FakeCameraClient>();
     auto                       seg       = std::make_shared<FakeSegmentationClient>();
     auto                       pol       = std::make_shared<FakePolishingClient>();
@@ -676,10 +726,7 @@ TEST(VisionControllerV1Test, StartGoalFailsClosedWhenFrameAcquireFails) {
     std::optional<RouteResult> completed;
 
     ASSERT_TRUE(ctrl.TryAcceptGoal(1u, SeatInfo{"SEAT-B9-UNINIT", 1u, 1u, 1u, 1u}));
-    ctrl.StartGoal(
-        1u,
-        [&stages](Stage stage) { stages.push_back(stage); },
-        [&completed](const RouteResult& res) { completed = res; });
+    ctrl.StartGoal(1u, [&stages](Stage stage) { stages.push_back(stage); }, [&completed](const RouteResult& res) { completed = res; });
 
     EXPECT_TRUE(stages.empty());
     EXPECT_EQ(cam->RequestCount(), 0);
@@ -692,7 +739,7 @@ TEST(VisionControllerV1Test, StartGoalFailsClosedWhenFrameAcquireFails) {
   }
 
   {
-    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<ProcessFrameStorage>());
+    auto               frame_mgr = std::make_shared<FrameManagerV1>(std::make_shared<FakeBlockStorage>());
     auto               cam       = std::make_shared<FakeCameraClient>();
     auto               seg       = std::make_shared<FakeSegmentationClient>();
     auto               pol       = std::make_shared<FakePolishingClient>();
@@ -705,10 +752,7 @@ TEST(VisionControllerV1Test, StartGoalFailsClosedWhenFrameAcquireFails) {
     std::vector<Stage>         stages;
     std::optional<RouteResult> completed;
     ASSERT_TRUE(ctrl.TryAcceptGoal(1u, SeatInfo{"SEAT-B9-BUSY", 1u, 1u, 1u, 1u}));
-    ctrl.StartGoal(
-        1u,
-        [&stages](Stage stage) { stages.push_back(stage); },
-        [&completed](const RouteResult& res) { completed = res; });
+    ctrl.StartGoal(1u, [&stages](Stage stage) { stages.push_back(stage); }, [&completed](const RouteResult& res) { completed = res; });
 
     EXPECT_TRUE(stages.empty());
     EXPECT_EQ(cam->RequestCount(), 0);
@@ -724,10 +768,7 @@ TEST(VisionControllerV1Test, StartGoalFailsClosedWhenFrameAcquireFails) {
 
     completed.reset();
     ASSERT_TRUE(ctrl.TryAcceptGoal(2u, SeatInfo{"SEAT-B9-RETRY", 1u, 1u, 1u, 1u}));
-    ctrl.StartGoal(
-        2u,
-        [&stages](Stage stage) { stages.push_back(stage); },
-        [&completed](const RouteResult& res) { completed = res; });
+    ctrl.StartGoal(2u, [&stages](Stage stage) { stages.push_back(stage); }, [&completed](const RouteResult& res) { completed = res; });
 
     ASSERT_EQ(stages.size(), 3u);
     EXPECT_EQ(cam->RequestCount(), 1);

@@ -3,7 +3,6 @@
 #include <plaif_logger/logger.h>
 
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -15,76 +14,152 @@
 #include <thread>
 #include <utility>
 
+#include "vision-endpoint/vision-endpoint-ros2-impl.h"
+
 namespace vision::ros2 {
 
-namespace {
+auto VisionEndpointRos2::Impl::Create(rclcpp::Node&                      node,
+                                      std::unique_ptr<IVisionController> ctrl) -> std::shared_ptr<Impl> {
+  auto impl = std::make_shared<Impl>(std::move(ctrl));
+  impl->BindServer(node);
+  return impl;
+}
 
-using RequestRouteAction = plaif_steam_msgs::action::RequestRoute;
-using RouteGoalHandle    = rclcpp_action::ServerGoalHandle<RequestRouteAction>;
-using GoalUUID           = rclcpp_action::GoalUUID;
-using GoalResponse       = rclcpp_action::GoalResponse;
-using CancelResponse     = rclcpp_action::CancelResponse;
+VisionEndpointRos2::Impl::Impl(std::unique_ptr<IVisionController> ctrl)
+    : ctrl_(std::move(ctrl)) {}
 
-enum class EndpointState : std::uint8_t {
-  kStopped,
-  kStarting,
-  kRunning,
-  kStopping,
-  kDestroyed,
-};
+auto VisionEndpointRos2::Impl::BindServer(rclcpp::Node& node) -> void {
+  cb_group_       = node.create_callback_group(rclcpp::CallbackGroupType::Reentrant);
+  const auto weak = weak_from_this();
 
-enum class GoalState : std::uint8_t {
-  kPending,
-  kActive,
-  kDone,
-};
+  action_server_ = rclcpp_action::create_server<RequestRouteAction>(
+      &node,
+      "camera/request_route",
+      [weak](const GoalUUID& uuid, const std::shared_ptr<const RequestRouteAction::Goal>& goal) {
+        const auto impl = weak.lock();
+        if (!impl || !goal) {
+          return GoalResponse::REJECT;
+        }
+        return impl->HandleGoal(uuid, *goal);
+      },
+      [weak](const std::shared_ptr<RouteGoalHandle>& handle) {
+        const auto impl = weak.lock();
+        if (!impl || !handle) {
+          return CancelResponse::REJECT;
+        }
+        return impl->HandleCancel(handle->get_goal_id());
+      },
+      [weak](const std::shared_ptr<RouteGoalHandle>& handle) {
+        const auto impl = weak.lock();
+        if (!impl || !handle) {
+          return;
+        }
+        impl->HandleAccepted(handle);
+      },
+      rcl_action_server_get_default_options(),
+      cb_group_);
+}
 
-enum class GoalRejectReason : std::uint8_t {
-  kNone,
-  kNotRunning,
-  kBusy,
-  kControllerRejected,
-};
+auto VisionEndpointRos2::Impl::Start() -> bool {
+  bool can_start = false;
+  {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (state_ == EndpointState::kStopped && ctrl_) {
+      state_    = EndpointState::kStarting;
+      can_start = true;
+    }
+  }
 
-enum class CompleteOutcome : std::uint8_t {
-  kIgnored,
-  kSucceeded,
-  kCanceled,
-  kNotCanceling,
-};
+  if (!can_start) {
+    LogWarning("action server 시작 거절 : 이미 실행 중이거나 controller 없음");
+    return false;
+  }
 
-struct Goal {
-  GoalId                           id{0};
-  GoalUUID                         uuid{};
-  GoalState                        state{GoalState::kPending};
-  std::shared_ptr<RouteGoalHandle> handle;
-};
+  const bool ok = ctrl_->Initialize();
 
-} // namespace
+  {
+    std::lock_guard<std::mutex> lock(mtx_);
+    state_ = ok ? EndpointState::kRunning : EndpointState::kStopped;
+  }
 
-struct VisionEndpointRos2Impl final : std::enable_shared_from_this<VisionEndpointRos2Impl> {
-  auto HandleGoal(const GoalUUID&                 uuid,
-                  const RequestRouteAction::Goal& req) -> GoalResponse;
-  auto HandleAccepted(const std::shared_ptr<RouteGoalHandle>& handle) -> void;
-  auto HandleCancel(const GoalUUID& uuid) -> CancelResponse;
-  auto PublishFeedback(GoalId id, Stage stage) -> void;
-  auto CompleteGoal(GoalId id, const RouteResult& res) -> void;
+  if (ok) {
+    LogInfo("action server 시작 : camera/request_route");
+  } else {
+    LogError("action server 시작 실패 : controller 초기화 실패");
+  }
 
-  static auto BuildResultMessage(const RouteResult& res) -> std::shared_ptr<RequestRouteAction::Result>;
+  return ok;
+}
 
-  std::mutex          mtx_;
-  EndpointState       state_{EndpointState::kStopped};
-  std::optional<Goal> goal_;
-  GoalId              next_goal_id_{0};
-  std::size_t         active_ctrl_calls_{0};
+auto VisionEndpointRos2::Impl::Stop() -> void {
+  while (true) {
+    {
+      std::lock_guard<std::mutex> lock(mtx_);
+      if (state_ == EndpointState::kRunning) {
+        state_ = EndpointState::kStopping;
+        break;
+      }
+      if (state_ != EndpointState::kStarting && state_ != EndpointState::kStopping) {
+        return;
+      }
+    }
 
-  std::unique_ptr<IVisionController>                   ctrl_;
-  rclcpp::CallbackGroup::SharedPtr                     cb_group_;
-  rclcpp_action::Server<RequestRouteAction>::SharedPtr action_server_;
-};
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
 
-auto VisionEndpointRos2Impl::HandleGoal(const GoalUUID&                 uuid,
-                                        const RequestRouteAction::Goal& req) -> GoalResponse {
+  LogInfo("action server 중지 시작 : camera/request_route");
+
+  while (true) {
+    {
+      std::lock_guard<std::mutex> lock(mtx_);
+      if (active_ctrl_calls_ == 0u) {
+        break;
+      }
+    }
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+
+  ctrl_->Deinitialize();
+
+  std::optional<Goal> goal;
+  {
+    std::lock_guard<std::mutex> lock(mtx_);
+    goal = std::move(goal_);
+    goal_.reset();
+    state_ = EndpointState::kStopped;
+  }
+
+  goal.reset();
+  LogInfo("action server 중지 완료 : camera/request_route");
+}
+
+auto VisionEndpointRos2::Impl::Shutdown() -> void {
+  Stop();
+
+  std::unique_ptr<IVisionController>                   ctrl;
+  std::optional<Goal>                                  goal;
+  rclcpp_action::Server<RequestRouteAction>::SharedPtr action_server;
+  rclcpp::CallbackGroup::SharedPtr                     cb_group;
+
+  {
+    std::lock_guard<std::mutex> lock(mtx_);
+    state_ = EndpointState::kDestroyed;
+    ctrl   = std::move(ctrl_);
+    goal   = std::move(goal_);
+    goal_.reset();
+    action_server = std::move(action_server_);
+    cb_group      = std::move(cb_group_);
+  }
+
+  ctrl.reset();
+  goal.reset();
+  action_server.reset();
+  cb_group.reset();
+}
+
+auto VisionEndpointRos2::Impl::HandleGoal(const GoalUUID&                 uuid,
+                                          const RequestRouteAction::Goal& req) -> GoalResponse {
   SeatInfo seat;
   seat.seat_id    = req.seat.seat_id;
   seat.model      = req.seat.model;
@@ -135,12 +210,11 @@ auto VisionEndpointRos2Impl::HandleGoal(const GoalUUID&                 uuid,
   return GoalResponse::REJECT;
 }
 
-auto VisionEndpointRos2Impl::HandleAccepted(const std::shared_ptr<RouteGoalHandle>& handle) -> void {
+auto VisionEndpointRos2::Impl::HandleAccepted(const std::shared_ptr<RouteGoalHandle>& handle) -> void {
   GoalId goal_id{0};
   {
     std::lock_guard<std::mutex> lock(mtx_);
-    if (state_ != EndpointState::kRunning || !ctrl_ || !goal_.has_value() ||
-        goal_->uuid != handle->get_goal_id() || goal_->state != GoalState::kPending) {
+    if (state_ != EndpointState::kRunning || !ctrl_ || !goal_.has_value() || goal_->uuid != handle->get_goal_id() || goal_->state != GoalState::kPending) {
       goal_id = 0;
     } else {
       goal_->handle = handle;
@@ -179,12 +253,11 @@ auto VisionEndpointRos2Impl::HandleAccepted(const std::shared_ptr<RouteGoalHandl
   }
 }
 
-auto VisionEndpointRos2Impl::HandleCancel(const GoalUUID& uuid) -> CancelResponse {
+auto VisionEndpointRos2::Impl::HandleCancel(const GoalUUID& uuid) -> CancelResponse {
   GoalId goal_id{0};
   {
     std::lock_guard<std::mutex> lock(mtx_);
-    if (state_ != EndpointState::kRunning || !ctrl_ || !goal_.has_value() ||
-        goal_->uuid != uuid || goal_->state != GoalState::kActive) {
+    if (state_ != EndpointState::kRunning || !ctrl_ || !goal_.has_value() || goal_->uuid != uuid || goal_->state != GoalState::kActive) {
       goal_id = 0;
     } else {
       goal_id = goal_->id;
@@ -212,12 +285,12 @@ auto VisionEndpointRos2Impl::HandleCancel(const GoalUUID& uuid) -> CancelRespons
   return CancelResponse::REJECT;
 }
 
-auto VisionEndpointRos2Impl::PublishFeedback(GoalId id, Stage stage) -> void {
+auto VisionEndpointRos2::Impl::PublishFeedback(GoalId id,
+                                               Stage  stage) -> void {
   bool published = false;
   {
     std::lock_guard<std::mutex> lock(mtx_);
-    if (goal_.has_value() && goal_->id == id && goal_->state == GoalState::kActive &&
-        goal_->handle && goal_->handle->is_executing()) {
+    if (goal_.has_value() && goal_->id == id && goal_->state == GoalState::kActive && goal_->handle && goal_->handle->is_executing()) {
       auto msg   = std::make_shared<RequestRouteAction::Feedback>();
       msg->stage = static_cast<std::uint8_t>(stage);
       goal_->handle->publish_feedback(msg);
@@ -230,12 +303,12 @@ auto VisionEndpointRos2Impl::PublishFeedback(GoalId id, Stage stage) -> void {
   }
 }
 
-auto VisionEndpointRos2Impl::CompleteGoal(GoalId id, const RouteResult& res) -> void {
+auto VisionEndpointRos2::Impl::CompleteGoal(GoalId             id,
+                                            const RouteResult& res) -> void {
   CompleteOutcome outcome = CompleteOutcome::kIgnored;
   {
     std::lock_guard<std::mutex> lock(mtx_);
-    if (goal_.has_value() && goal_->id == id && goal_->state == GoalState::kActive &&
-        goal_->handle) {
+    if (goal_.has_value() && goal_->id == id && goal_->state == GoalState::kActive && goal_->handle) {
       auto handle  = std::move(goal_->handle);
       goal_->state = GoalState::kDone;
       if (res.res == ActionResult::kSucceeded) {
@@ -258,10 +331,7 @@ auto VisionEndpointRos2Impl::CompleteGoal(GoalId id, const RouteResult& res) -> 
       if (res.err_code == 0u) {
         LogInfo("goal 완료 : goal_id {}, error_code 0, routes {}", id, res.routes.size());
       } else {
-        LogWarning("goal 완료 (에러) : goal_id {}, error_code {}, routes {}",
-                   id,
-                   static_cast<unsigned>(res.err_code),
-                   res.routes.size());
+        LogWarning("goal 완료 (에러) : goal_id {}, error_code {}, routes {}", id, static_cast<unsigned>(res.err_code), res.routes.size());
       }
       return;
     case CompleteOutcome::kCanceled:
@@ -273,7 +343,7 @@ auto VisionEndpointRos2Impl::CompleteGoal(GoalId id, const RouteResult& res) -> 
   }
 }
 
-auto VisionEndpointRos2Impl::BuildResultMessage(const RouteResult& res) -> std::shared_ptr<RequestRouteAction::Result> {
+auto VisionEndpointRos2::Impl::BuildResultMessage(const RouteResult& res) -> std::shared_ptr<RequestRouteAction::Result> {
   auto msg        = std::make_shared<RequestRouteAction::Result>();
   msg->error_code = res.err_code;
   msg->routes.reserve(res.routes.size());
@@ -288,137 +358,13 @@ auto VisionEndpointRos2Impl::BuildResultMessage(const RouteResult& res) -> std::
 VisionEndpointRos2::VisionEndpointRos2(rclcpp::Node& node,
                                        std::string,
                                        std::unique_ptr<IVisionController> ctrl)
-    : impl_(std::make_shared<VisionEndpointRos2Impl>()) {
-  impl_->ctrl_                                     = std::move(ctrl);
-  impl_->cb_group_                                 = node.create_callback_group(rclcpp::CallbackGroupType::Reentrant);
-  const std::weak_ptr<VisionEndpointRos2Impl> weak = impl_;
+    : impl_(Impl::Create(node,
+                         std::move(ctrl))) {}
 
-  impl_->action_server_ = rclcpp_action::create_server<RequestRouteAction>(
-      &node,
-      "camera/request_route",
-      [weak](const GoalUUID&                                        uuid,
-             const std::shared_ptr<const RequestRouteAction::Goal>& goal) {
-        const auto impl = weak.lock();
-        if (!impl || !goal) {
-          return GoalResponse::REJECT;
-        }
-        return impl->HandleGoal(uuid, *goal);
-      },
-      [weak](const std::shared_ptr<RouteGoalHandle>& handle) {
-        const auto impl = weak.lock();
-        if (!impl || !handle) {
-          return CancelResponse::REJECT;
-        }
-        return impl->HandleCancel(handle->get_goal_id());
-      },
-      [weak](const std::shared_ptr<RouteGoalHandle>& handle) {
-        const auto impl = weak.lock();
-        if (!impl || !handle) {
-          return;
-        }
-        impl->HandleAccepted(handle);
-      },
-      rcl_action_server_get_default_options(),
-      impl_->cb_group_);
-}
+VisionEndpointRos2::~VisionEndpointRos2() { impl_->Shutdown(); }
 
-VisionEndpointRos2::~VisionEndpointRos2() {
-  Stop();
+auto VisionEndpointRos2::Start() -> bool { return impl_->Start(); }
 
-  std::unique_ptr<IVisionController>                   ctrl;
-  std::optional<Goal>                                  goal;
-  rclcpp_action::Server<RequestRouteAction>::SharedPtr action_server;
-  rclcpp::CallbackGroup::SharedPtr                     cb_group;
-
-  {
-    std::lock_guard<std::mutex> lock(impl_->mtx_);
-    impl_->state_ = EndpointState::kDestroyed;
-    ctrl          = std::move(impl_->ctrl_);
-    goal          = std::move(impl_->goal_);
-    impl_->goal_.reset();
-    action_server = std::move(impl_->action_server_);
-    cb_group      = std::move(impl_->cb_group_);
-  }
-
-  ctrl.reset();
-  goal.reset();
-  action_server.reset();
-  cb_group.reset();
-}
-
-auto VisionEndpointRos2::Start() -> bool {
-  bool can_start = false;
-  {
-    std::lock_guard<std::mutex> lock(impl_->mtx_);
-    if (impl_->state_ == EndpointState::kStopped && impl_->ctrl_) {
-      impl_->state_ = EndpointState::kStarting;
-      can_start     = true;
-    }
-  }
-
-  if (!can_start) {
-    LogWarning("action server 시작 거절 : 이미 실행 중이거나 controller 없음");
-    return false;
-  }
-
-  const bool ok = impl_->ctrl_->Initialize();
-
-  {
-    std::lock_guard<std::mutex> lock(impl_->mtx_);
-    impl_->state_ = ok ? EndpointState::kRunning : EndpointState::kStopped;
-  }
-
-  if (ok) {
-    LogInfo("action server 시작 : camera/request_route");
-  } else {
-    LogError("action server 시작 실패 : controller 초기화 실패");
-  }
-
-  return ok;
-}
-
-auto VisionEndpointRos2::Stop() -> void {
-  while (true) {
-    {
-      std::lock_guard<std::mutex> lock(impl_->mtx_);
-      if (impl_->state_ == EndpointState::kRunning) {
-        impl_->state_ = EndpointState::kStopping;
-        break;
-      }
-      if (impl_->state_ != EndpointState::kStarting &&
-          impl_->state_ != EndpointState::kStopping) {
-        return;
-      }
-    }
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-
-  LogInfo("action server 중지 시작 : camera/request_route");
-
-  while (true) {
-    {
-      std::lock_guard<std::mutex> lock(impl_->mtx_);
-      if (impl_->active_ctrl_calls_ == 0u) {
-        break;
-      }
-    }
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-
-  impl_->ctrl_->Deinitialize();
-
-  std::optional<Goal> goal;
-  {
-    std::lock_guard<std::mutex> lock(impl_->mtx_);
-    goal = std::move(impl_->goal_);
-    impl_->goal_.reset();
-    impl_->state_ = EndpointState::kStopped;
-  }
-
-  goal.reset();
-  LogInfo("action server 중지 완료 : camera/request_route");
-}
+auto VisionEndpointRos2::Stop() -> void { impl_->Stop(); }
 
 } // namespace vision::ros2

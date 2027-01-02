@@ -86,9 +86,7 @@ struct GoalTracker final {
   auto WaitFeedbackCount(std::size_t               expected_cnt,
                          std::chrono::milliseconds timeout = kWaitTimeout) -> bool {
     std::unique_lock<std::mutex> lock(fb_mtx);
-    return fb_cv.wait_for(lock, timeout, [this, expected_cnt]() {
-      return stages.size() >= expected_cnt;
-    });
+    return fb_cv.wait_for(lock, timeout, [this, expected_cnt]() { return stages.size() >= expected_cnt; });
   }
 
   auto Stages() const -> std::vector<std::uint8_t> {
@@ -164,7 +162,9 @@ class FakeControllerState final {
   auto SetCancelBehavior(bool        ret,
                          bool        block,
                          bool        inline_complete,
-                         RouteResult inline_res = RouteResult{ActionResult::kCanceled, 0u, {}}) -> void {
+                         RouteResult inline_res = RouteResult{ActionResult::kCanceled,
+                                                              0u,
+                                                              {}}) -> void {
     std::lock_guard<std::mutex> lock(mtx_);
     cancel_res_                = ret;
     block_cancel_              = block;
@@ -195,9 +195,7 @@ class FakeControllerState final {
   auto WaitForStartCalls(std::size_t               expected_cnt,
                          std::chrono::milliseconds timeout = kWaitTimeout) -> bool {
     std::unique_lock<std::mutex> lock(mtx_);
-    return cv_.wait_for(lock, timeout, [this, expected_cnt]() {
-      return start_calls_ >= expected_cnt;
-    });
+    return cv_.wait_for(lock, timeout, [this, expected_cnt]() { return start_calls_ >= expected_cnt; });
   }
 
   auto EmitFeedback(Stage stage) -> void {
@@ -523,9 +521,7 @@ class VisionEndpointRos2Test : public ::testing::Test {
     server_node_     = std::make_shared<rclcpp::Node>("vision_ep_server_node", ns_, node_opts);
     client_node_     = std::make_shared<rclcpp::Node>("vision_ep_client_node", ns_, node_opts);
     client_cb_group_ = client_node_->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
-    client_          = rclcpp_action::create_client<RequestRouteAction>(client_node_,
-                                                                        "camera/request_route",
-                                                                        client_cb_group_);
+    client_          = rclcpp_action::create_client<RequestRouteAction>(client_node_, "camera/request_route", client_cb_group_);
 
     rclcpp::ExecutorOptions exec_opts;
     exec_opts.context = ctx_;
@@ -562,30 +558,24 @@ class VisionEndpointRos2Test : public ::testing::Test {
   auto SendGoal(const RequestRouteAction::Goal& goal) -> std::shared_ptr<GoalTracker> {
     auto                         tracker = std::make_shared<GoalTracker>();
     RouteClient::SendGoalOptions opts;
-    opts.goal_response_callback = [tracker](const RouteGoalHandle::SharedPtr& gh) {
-      tracker->goal_resp.Set(gh);
-    };
-    opts.feedback_callback = [tracker](RouteGoalHandle::SharedPtr,
-                                       const std::shared_ptr<const RequestRouteAction::Feedback> fb) {
+    opts.goal_response_callback = [tracker](const RouteGoalHandle::SharedPtr& gh) { tracker->goal_resp.Set(gh); };
+    opts.feedback_callback      = [tracker](RouteGoalHandle::SharedPtr, const std::shared_ptr<const RequestRouteAction::Feedback> fb) {
       if (fb != nullptr) {
         tracker->RecordStage(fb->stage);
       }
     };
-    opts.result_callback = [tracker](const RouteClient::WrappedResult& wrapped) {
-      tracker->result.Set(wrapped);
-    };
+    opts.result_callback = [tracker](const RouteClient::WrappedResult& wrapped) { tracker->result.Set(wrapped); };
     client_->async_send_goal(goal, opts);
     return tracker;
   }
 
   auto SendCancelAsync(const RouteGoalHandle::SharedPtr& gh) -> std::shared_ptr<Waitable<std::int8_t>> {
     auto cancel_code = std::make_shared<Waitable<std::int8_t>>();
-    client_->async_cancel_goal(gh,
-                               [cancel_code](RouteClient::CancelResponse::SharedPtr resp) {
-                                 if (resp != nullptr) {
-                                   cancel_code->Set(resp->return_code);
-                                 }
-                               });
+    client_->async_cancel_goal(gh, [cancel_code](RouteClient::CancelResponse::SharedPtr resp) {
+      if (resp != nullptr) {
+        cancel_code->Set(resp->return_code);
+      }
+    });
     return cancel_code;
   }
 
@@ -612,7 +602,8 @@ class VisionEndpointRos2Test : public ::testing::Test {
 };
 
 // test/p0-d/plan.md P0-D D1
-TEST_F(VisionEndpointRos2Test, MapsSeatInfoStagesAndPreservesPartialRoutesOnNonZeroErrorCode) {
+TEST_F(VisionEndpointRos2Test,
+       MapsSeatInfoStagesAndPreservesPartialRoutesOnNonZeroErrorCode) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -692,7 +683,8 @@ TEST_F(VisionEndpointRos2Test, MapsSeatInfoStagesAndPreservesPartialRoutesOnNonZ
 }
 
 // test/p0-d/plan.md P0-D D2
-TEST_F(VisionEndpointRos2Test, RejectsGoalsWhileStoppedAndAllowsNullControllerFailClosed) {
+TEST_F(VisionEndpointRos2Test,
+       RejectsGoalsWhileStoppedAndAllowsNullControllerFailClosed) {
   ASSERT_TRUE(CreateEndpointAndSpin(nullptr));
   EXPECT_FALSE(endpoint_->Start());
   const auto null_tracker = SendGoal(MakeGoalMsg("SEAT-NULL", 1u, 0u, 0u, 0u));
@@ -704,9 +696,7 @@ TEST_F(VisionEndpointRos2Test, RejectsGoalsWhileStoppedAndAllowsNullControllerFa
   ASSERT_TRUE(WaitForServerGone());
 
   auto state = std::make_shared<FakeControllerState>();
-  endpoint_  = std::make_unique<VisionEndpointRos2>(*server_node_,
-                                                    "",
-                                                    std::make_unique<FakeVisionController>(state));
+  endpoint_  = std::make_unique<VisionEndpointRos2>(*server_node_, "", std::make_unique<FakeVisionController>(state));
   ASSERT_TRUE(client_->wait_for_action_server(kWaitTimeout));
 
   endpoint_->Stop();
@@ -741,7 +731,8 @@ TEST_F(VisionEndpointRos2Test, RejectsGoalsWhileStoppedAndAllowsNullControllerFa
 }
 
 // test/p0-d/plan.md P0-D D3
-TEST_F(VisionEndpointRos2Test, CancelAcceptedThenSucceededEndsWithoutRclError) {
+TEST_F(VisionEndpointRos2Test,
+       CancelAcceptedThenSucceededEndsWithoutRclError) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -780,7 +771,7 @@ TEST_F(VisionEndpointRos2Test, CancelAcceptedThenSucceededEndsWithoutRclError) {
   ASSERT_NE(*gh_2, nullptr);
   ASSERT_TRUE(state->WaitForStartCalls(2u));
 
-  const auto cancel_2_future = SendCancelAsync(*gh_2);
+  const auto cancel_2_fut = SendCancelAsync(*gh_2);
   ASSERT_TRUE(state->WaitForCancelEntered());
 
   state->Complete(RouteResult{
@@ -790,7 +781,7 @@ TEST_F(VisionEndpointRos2Test, CancelAcceptedThenSucceededEndsWithoutRclError) {
   });
   state->AllowCancelFinish();
 
-  const auto cancel_2 = cancel_2_future->Wait();
+  const auto cancel_2 = cancel_2_fut->Wait();
   ASSERT_TRUE(cancel_2.has_value());
   EXPECT_EQ(*cancel_2, CancelRespCode::ERROR_REJECTED);
 
@@ -804,7 +795,8 @@ TEST_F(VisionEndpointRos2Test, CancelAcceptedThenSucceededEndsWithoutRclError) {
 }
 
 // test/p0-d/plan.md P0-D D4
-TEST_F(VisionEndpointRos2Test, InlineCanceledBeforeCancelGoalDeliversCanceled) {
+TEST_F(VisionEndpointRos2Test,
+       InlineCanceledBeforeCancelGoalDeliversCanceled) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -827,7 +819,8 @@ TEST_F(VisionEndpointRos2Test, InlineCanceledBeforeCancelGoalDeliversCanceled) {
 }
 
 // test/p0-d/plan.md P0-D D5
-TEST_F(VisionEndpointRos2Test, FeedbackAfterCancelAcceptedIsDropped) {
+TEST_F(VisionEndpointRos2Test,
+       FeedbackAfterCancelAcceptedIsDropped) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -853,7 +846,8 @@ TEST_F(VisionEndpointRos2Test, FeedbackAfterCancelAcceptedIsDropped) {
 }
 
 // test/p0-d/plan.md P0-D D6
-TEST_F(VisionEndpointRos2Test, InlineCompleteFromCancelGoalDoesNotDeadlock) {
+TEST_F(VisionEndpointRos2Test,
+       InlineCompleteFromCancelGoalDoesNotDeadlock) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -893,7 +887,8 @@ TEST_F(VisionEndpointRos2Test, InlineCompleteFromCancelGoalDoesNotDeadlock) {
 }
 
 // test/p0-d/plan.md P0-D D7
-TEST_F(VisionEndpointRos2Test, DestructorWhileRunningRejectsLateGoalWithoutCtrlAccess) {
+TEST_F(VisionEndpointRos2Test,
+       DestructorWhileRunningRejectsLateGoalWithoutCtrlAccess) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -937,7 +932,8 @@ TEST_F(VisionEndpointRos2Test, DestructorWhileRunningRejectsLateGoalWithoutCtrlA
 }
 
 // test/p0-d/plan.md P0-D D8
-TEST_F(VisionEndpointRos2Test, GoalDuringActiveIsRejected) {
+TEST_F(VisionEndpointRos2Test,
+       GoalDuringActiveIsRejected) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -971,7 +967,8 @@ TEST_F(VisionEndpointRos2Test, GoalDuringActiveIsRejected) {
 }
 
 // test/p0-d/plan.md P0-D D9
-TEST_F(VisionEndpointRos2Test, DestructorDeliversCanceledBeforeActionServerReset) {
+TEST_F(VisionEndpointRos2Test,
+       DestructorDeliversCanceledBeforeActionServerReset) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -995,14 +992,13 @@ TEST_F(VisionEndpointRos2Test, DestructorDeliversCanceledBeforeActionServerReset
 }
 
 // test/p0-d/plan.md P0-D D10
-TEST_F(VisionEndpointRos2Test, DestructorOrderCtrlThenServerThenCallbackGroup) {
+TEST_F(VisionEndpointRos2Test,
+       DestructorOrderCtrlThenServerThenCallbackGroup) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
 
   std::atomic<bool> server_ready_at_ctrl_dtor{false};
-  state->SetDtorProbe([this, &server_ready_at_ctrl_dtor]() {
-    server_ready_at_ctrl_dtor.store(client_->action_server_is_ready(), std::memory_order_release);
-  });
+  state->SetDtorProbe([this, &server_ready_at_ctrl_dtor]() { server_ready_at_ctrl_dtor.store(client_->action_server_is_ready(), std::memory_order_release); });
 
   ASSERT_TRUE(endpoint_->Start());
   const auto tracker_1 = SendGoal(MakeGoalMsg("SEAT-D10-1", 1u, 0u, 0u, 0u));
@@ -1043,7 +1039,8 @@ TEST_F(VisionEndpointRos2Test, DestructorOrderCtrlThenServerThenCallbackGroup) {
 }
 
 // test/p0-d/plan.md P0-D D11
-TEST_F(VisionEndpointRos2Test, NextGoalAfterCompleteIsAccepted) {
+TEST_F(VisionEndpointRos2Test,
+       NextGoalAfterCompleteIsAccepted) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -1087,7 +1084,8 @@ TEST_F(VisionEndpointRos2Test, NextGoalAfterCompleteIsAccepted) {
 }
 
 // test/p0-d/plan.md P0-D D12
-TEST_F(VisionEndpointRos2Test, StopDuringActiveCancelsGoalAndAllowsRestart) {
+TEST_F(VisionEndpointRos2Test,
+       StopDuringActiveCancelsGoalAndAllowsRestart) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -1129,7 +1127,8 @@ TEST_F(VisionEndpointRos2Test, StopDuringActiveCancelsGoalAndAllowsRestart) {
 }
 
 // test/p0-d/plan.md P0-D D13
-TEST_F(VisionEndpointRos2Test, DuplicateStartReturnsFalseWithoutStateChange) {
+TEST_F(VisionEndpointRos2Test,
+       DuplicateStartReturnsFalseWithoutStateChange) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -1159,7 +1158,8 @@ TEST_F(VisionEndpointRos2Test, DuplicateStartReturnsFalseWithoutStateChange) {
 }
 
 // test/p0-d/plan.md P0-D D14
-TEST_F(VisionEndpointRos2Test, StopWhileStartingWaitsAndPreventsLeak) {
+TEST_F(VisionEndpointRos2Test,
+       StopWhileStartingWaitsAndPreventsLeak) {
   auto state = std::make_shared<FakeControllerState>();
   state->SetBlockInit(true);
   state->SetInitResult(true);
@@ -1169,9 +1169,7 @@ TEST_F(VisionEndpointRos2Test, StopWhileStartingWaitsAndPreventsLeak) {
   Waitable<bool> stop_started;
   Waitable<bool> stop_done;
 
-  std::thread start_thread([this, &start_res]() {
-    start_res.Set(endpoint_->Start());
-  });
+  std::thread start_thread([this, &start_res]() { start_res.Set(endpoint_->Start()); });
   std::thread stop_thread;
   struct ThreadGuard final {
     std::shared_ptr<FakeControllerState> state;
@@ -1218,7 +1216,8 @@ TEST_F(VisionEndpointRos2Test, StopWhileStartingWaitsAndPreventsLeak) {
 }
 
 // test/p0-d/plan.md P0-D D15
-TEST_F(VisionEndpointRos2Test, FailedInitializeReturnsToStoppedAndStopReturns) {
+TEST_F(VisionEndpointRos2Test,
+       FailedInitializeReturnsToStoppedAndStopReturns) {
   auto state = std::make_shared<FakeControllerState>();
   state->SetInitResult(false);
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
@@ -1252,7 +1251,8 @@ TEST_F(VisionEndpointRos2Test, FailedInitializeReturnsToStoppedAndStopReturns) {
 }
 
 // test/p0-d/plan.md P0-D D16
-TEST_F(VisionEndpointRos2Test, StopWhileCancelGoalInFlightDrainsBeforeDeinitialize) {
+TEST_F(VisionEndpointRos2Test,
+       StopWhileCancelGoalInFlightDrainsBeforeDeinitialize) {
   auto state = std::make_shared<FakeControllerState>();
   ASSERT_TRUE(CreateEndpointAndSpin(std::make_unique<FakeVisionController>(state)));
   ASSERT_TRUE(endpoint_->Start());
@@ -1264,7 +1264,7 @@ TEST_F(VisionEndpointRos2Test, StopWhileCancelGoalInFlightDrainsBeforeDeinitiali
   ASSERT_TRUE(state->WaitForStartCalls(1u));
 
   state->SetCancelBehavior(true, true, false);
-  auto cancel_future = client_->async_cancel_goal(*gh_1);
+  auto cancel_fut = client_->async_cancel_goal(*gh_1);
   ASSERT_TRUE(state->WaitForCancelEntered());
 
   Waitable<bool> stop_started;
@@ -1294,7 +1294,7 @@ TEST_F(VisionEndpointRos2Test, StopWhileCancelGoalInFlightDrainsBeforeDeinitiali
 
   EXPECT_TRUE(stop_done.IsSet());
   EXPECT_EQ(state->DeinitCalls(), 1u);
-  ASSERT_EQ(cancel_future.wait_for(kWaitTimeout), std::future_status::ready);
+  ASSERT_EQ(cancel_fut.wait_for(kWaitTimeout), std::future_status::ready);
 
   const auto res_1 = tracker_1->result.Wait();
   ASSERT_TRUE(res_1.has_value());

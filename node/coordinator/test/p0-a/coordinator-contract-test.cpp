@@ -219,13 +219,13 @@ TEST(ClientReqRespContractTest,
 // test/p0-a/plan.md P0-A A7
 TEST(ClientReqRespContractTest,
      ClientsReportUnavailableWithoutPayload) {
-  std::shared_ptr<ICameraClient>       cam    = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt});
-  std::shared_ptr<ISegmentationClient> seg    = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt});
-  std::shared_ptr<IPolishingClient>    pol    = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt});
+  std::shared_ptr<ICameraClient>       cam = std::make_shared<FakeCameraClient>(ClientResponse<CaptureResponse>{ResponseStatus::kUnavailable, std::nullopt});
+  std::shared_ptr<ISegmentationClient> seg = std::make_shared<FakeSegmentationClient>(ClientResponse<SegmentationResponse>{ResponseStatus::kUnavailable, std::nullopt});
+  std::shared_ptr<IPolishingClient>    pol = std::make_shared<FakePolishingClient>(ClientResponse<PolishingResponse>{ResponseStatus::kUnavailable, std::nullopt});
 
-  const auto cam_resp    = cam->RequestCapture(CaptureRequest{"SEAT000000002", CaptureHandle{}});
-  const auto seg_resp    = seg->RequestSegmentation(SegmentationRequest{"SEAT000000002", CaptureHandle{}, MaskHandle{}});
-  const auto pol_resp    = pol->RequestPolishing(PolishingRequest{SeatInfo{"SEAT000000002", 0u, 0u, 0u, 0u}, CaptureHandle{}, MaskHandle{}});
+  const auto cam_resp = cam->RequestCapture(CaptureRequest{"SEAT000000002", CaptureHandle{}});
+  const auto seg_resp = seg->RequestSegmentation(SegmentationRequest{"SEAT000000002", CaptureHandle{}, MaskHandle{}});
+  const auto pol_resp = pol->RequestPolishing(PolishingRequest{SeatInfo{"SEAT000000002", 0u, 0u, 0u, 0u}, CaptureHandle{}, MaskHandle{}});
 
   EXPECT_EQ(cam_resp.status, ResponseStatus::kUnavailable);
   EXPECT_FALSE(cam_resp.resp.has_value());

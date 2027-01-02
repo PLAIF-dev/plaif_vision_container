@@ -1,18 +1,19 @@
 #pragma once
 
+#include <plaif_vision_storage/interface/block-storage.h>
+
 #include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
 
 #include "frame-manager.h"
-#include "frame-storage.h"
 
 namespace vision {
 
 class FrameManagerV1 final : public IFrameManager {
  public:
-  explicit FrameManagerV1(std::shared_ptr<IFrameStorage> storage);
+  explicit FrameManagerV1(std::shared_ptr<plaif::storage::IBlockStorage> storage);
   ~FrameManagerV1() override;
 
   FrameManagerV1(const FrameManagerV1&)                    = delete;
@@ -35,7 +36,7 @@ class FrameManagerV1 final : public IFrameManager {
     kDeinitializing = 4,
   };
 
-  std::shared_ptr<IFrameStorage> storage_;
+  std::shared_ptr<plaif::storage::IBlockStorage> storage_;
 
   std::atomic<State> state_{State::kUninitialized};
   static_assert(std::atomic<State>::is_always_lock_free);

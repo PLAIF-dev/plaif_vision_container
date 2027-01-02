@@ -60,4 +60,4 @@ if(PLAIF_VISION_BUILD_ROS2)
   list(APPEND _coord_test_targets vision-endpoint-ros2-test)
 endif()
 
-set(PLAIF_COORDINATOR_TEST_TARGETS "${_coord_test_targets}" PARENT_SCOPE)
+set(PLAIF_VISION_COORDINATOR_TEST_TARGETS "${_coord_test_targets}" PARENT_SCOPE)

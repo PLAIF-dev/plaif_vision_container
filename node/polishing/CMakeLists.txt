@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(plaif_polishing VERSION 0.1.0 LANGUAGES CXX)
+project(plaif_vision_polishing VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,6 +53,10 @@ if(PLAIF_VISION_BUILD_ROS2)
   if(NOT TARGET plaif_vision_msgs::plaif_vision_msgs)
     message(FATAL_ERROR "plaif_vision_msgs package does not provide plaif_vision_msgs::plaif_vision_msgs")
   endif()
+  find_package(plaif_vision_storage 0.1.0 CONFIG REQUIRED)
+  if(NOT TARGET plaif::vision-storage)
+    message(FATAL_ERROR "plaif_vision_storage package does not provide plaif::vision-storage")
+  endif()
 
   add_library(polishing-ros2 SHARED
     ros2/polishing-endpoint/polishing-endpoint-ros2.cpp
@@ -72,6 +76,7 @@ if(PLAIF_VISION_BUILD_ROS2)
       plaif_logger::plaif_logger
       plaif_steam_msgs::plaif_steam_msgs
       plaif_vision_msgs::plaif_vision_msgs
+      plaif::vision-storage
       rclcpp_components::component
   )
 

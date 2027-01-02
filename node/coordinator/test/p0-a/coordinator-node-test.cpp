@@ -22,8 +22,7 @@ namespace {
 class ScopedTempDir final {
  public:
   explicit ScopedTempDir(const std::string& suffix)
-      : path_(std::filesystem::temp_directory_path() /
-              ("plaif_coord_test_" + std::to_string(::getpid()) + "_" + suffix)) {
+      : path_(std::filesystem::temp_directory_path() / ("plaif_coord_test_" + std::to_string(::getpid()) + "_" + suffix)) {
     std::error_code ec;
     std::filesystem::remove_all(path_, ec);
     std::filesystem::create_directories(path_, ec);
@@ -69,7 +68,8 @@ auto ReadAllText(const std::filesystem::path& file_path) -> std::string {
 }
 
 // node/coordinator/test/p0-a/plan.md P0-A A14
-TEST(CoordinatorNodeStartupTest, ExitsWithCode1AndLogsFailureWhenStartFails) {
+TEST(CoordinatorNodeStartupTest,
+     ExitsWithCode1AndLogsFailureWhenStartFails) {
   ScopedTempDir log_dir("a14");
 
   const pid_t pid = ::fork();

@@ -9,8 +9,6 @@
 
 namespace vision::ros2 {
 
-struct VisionEndpointRos2Impl;
-
 class VisionEndpointRos2 final : public IVisionEndpoint {
  public:
   VisionEndpointRos2(rclcpp::Node&                      node,
@@ -27,7 +25,8 @@ class VisionEndpointRos2 final : public IVisionEndpoint {
   auto               Stop() -> void override;
 
  private:
-  std::shared_ptr<VisionEndpointRos2Impl> impl_;
+  class Impl;
+  std::shared_ptr<Impl> impl_;
 };
 
 } // namespace vision::ros2

@@ -1,4 +1,4 @@
-# P0-A Test Plan (`plaif_coordinator` Core Contracts)
+# P0-A Test Plan (`plaif_vision_coordinator` Core Contracts)
 
 확정된 외부 `RequestRoute.action` 계약(`ENG-2031`) 및 내부 동기 Req/Resp 인터페이스(`ENG-2046`)의 `coordinator-core` 단위 테스트다. 컴포지션 프로세스 통합 테스트(`A9`, `A10`, `A13`)는 [container/test/p0-a/plan.md](../../../../container/test/p0-a/plan.md)에 있다.
 

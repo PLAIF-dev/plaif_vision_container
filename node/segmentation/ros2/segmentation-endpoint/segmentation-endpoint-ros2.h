@@ -5,8 +5,6 @@
 
 namespace vision::ros2 {
 
-struct SegmentationEndpointRos2Impl;
-
 class SegmentationEndpointRos2 final {
  public:
   explicit SegmentationEndpointRos2(rclcpp::Node& node);
@@ -18,7 +16,8 @@ class SegmentationEndpointRos2 final {
   auto operator=(SegmentationEndpointRos2&&) -> SegmentationEndpointRos2&      = delete;
 
  private:
-  std::shared_ptr<SegmentationEndpointRos2Impl> impl_;
+  class Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 } // namespace vision::ros2

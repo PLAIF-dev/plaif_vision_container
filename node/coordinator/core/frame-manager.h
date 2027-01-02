@@ -17,7 +17,7 @@ class IFrameManager {
  public:
   virtual ~IFrameManager() = default;
 
-  [[nodiscard]] virtual auto Initialize(std::uint64_t capture_bytes,
+  [[nodiscard]] virtual auto Initialize(std::uint64_t cap_bytes,
                                         std::uint64_t mask_bytes) -> bool = 0;
   virtual auto               Deinitialize() -> void                       = 0;
   [[nodiscard]] virtual auto Acquire() -> std::optional<Frame>            = 0;

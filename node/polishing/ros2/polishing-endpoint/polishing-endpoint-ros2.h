@@ -5,8 +5,6 @@
 
 namespace vision::ros2 {
 
-struct PolishingEndpointRos2Impl;
-
 class PolishingEndpointRos2 final {
  public:
   explicit PolishingEndpointRos2(rclcpp::Node& node);
@@ -18,7 +16,8 @@ class PolishingEndpointRos2 final {
   auto operator=(PolishingEndpointRos2&&) -> PolishingEndpointRos2&      = delete;
 
  private:
-  std::shared_ptr<PolishingEndpointRos2Impl> impl_;
+  class Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 } // namespace vision::ros2

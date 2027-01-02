@@ -5,8 +5,6 @@
 
 namespace vision::ros2 {
 
-struct CameraEndpointRos2Impl;
-
 class CameraEndpointRos2 final {
  public:
   explicit CameraEndpointRos2(rclcpp::Node& node);
@@ -18,7 +16,8 @@ class CameraEndpointRos2 final {
   auto operator=(CameraEndpointRos2&&) -> CameraEndpointRos2&      = delete;
 
  private:
-  std::shared_ptr<CameraEndpointRos2Impl> impl_;
+  class Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 } // namespace vision::ros2

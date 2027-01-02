@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(plaif_coordinator VERSION 0.1.0 LANGUAGES CXX)
+project(plaif_vision_coordinator VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,10 +34,13 @@ find_package(plaif_logger 0.1.0 REQUIRED)
 if(NOT TARGET plaif_logger::plaif_logger)
   message(FATAL_ERROR "plaif_logger package does not provide plaif_logger::plaif_logger")
 endif()
+find_package(plaif_vision_storage 0.1.0 CONFIG REQUIRED)
+if(NOT TARGET plaif::vision-storage)
+  message(FATAL_ERROR "plaif_vision_storage package does not provide plaif::vision-storage")
+endif()
 
 add_library(coordinator-core STATIC
   core/frame-manager/frame-manager-v1.cpp
-  core/frame-storage/process-frame-storage.cpp
   core/vision-controller/vision-controller-v1.cpp
 )
 add_library(plaif::coordinator-core ALIAS coordinator-core)
@@ -47,6 +50,8 @@ target_include_directories(coordinator-core
 )
 target_compile_options(coordinator-core PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(coordinator-core
+  PUBLIC
+    plaif::vision-storage
   PRIVATE
     plaif_logger::plaif_logger
 )
@@ -122,12 +127,12 @@ if(BUILD_TESTING)
   find_package(GTest 1.14.0 REQUIRED)
   include(GoogleTest)
   add_subdirectory(test)
-  if(PLAIF_COORDINATOR_TEST_TARGETS)
-    add_custom_target(plaif_coordinator_run_tests ALL
+  if(PLAIF_VISION_COORDINATOR_TEST_TARGETS)
+    add_custom_target(plaif_vision_coordinator_run_tests ALL
       COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure --no-tests=error
       WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-      DEPENDS ${PLAIF_COORDINATOR_TEST_TARGETS}
-      COMMENT "Running plaif_coordinator tests"
+      DEPENDS ${PLAIF_VISION_COORDINATOR_TEST_TARGETS}
+      COMMENT "Running plaif_vision_coordinator tests"
       VERBATIM
     )
   endif()

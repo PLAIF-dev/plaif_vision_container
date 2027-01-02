@@ -4,31 +4,48 @@
 
 namespace vision {
 
-FrameManagerV1::FrameManagerV1(std::shared_ptr<IFrameStorage> storage)
+FrameManagerV1::FrameManagerV1(std::shared_ptr<plaif::storage::IBlockStorage> storage)
     : storage_(std::move(storage)) {}
 
 FrameManagerV1::~FrameManagerV1() { Deinitialize(); }
 
-auto FrameManagerV1::Initialize(std::uint64_t cap_bytes,
+auto FrameManagerV1::Initialize(std::uint64_t capture_bytes,
                                 std::uint64_t mask_bytes) -> bool {
-  if (!storage_ || cap_bytes == 0u || mask_bytes == 0u) {
+  if (!storage_ || capture_bytes == 0u || mask_bytes == 0u) {
     return false;
   }
   State expected = State::kUninitialized;
   if (!state_.compare_exchange_strong(expected, State::kInitializing, std::memory_order_acq_rel, std::memory_order_relaxed)) {
     return false;
   }
-  auto allocated = storage_->Allocate(cap_bytes, mask_bytes);
-  if (!allocated.has_value()) {
+  const auto cap_id = storage_->Allocate(capture_bytes);
+  if (!cap_id.has_value()) {
     state_.store(State::kUninitialized, std::memory_order_release);
     return false;
   }
-  if (allocated->cap.key.empty() || allocated->mask.key.empty() || allocated->cap.key == allocated->mask.key || allocated->cap.bytes != cap_bytes || allocated->mask.bytes != mask_bytes) {
-    storage_->Deallocate();
+  const auto mask_id = storage_->Allocate(mask_bytes);
+  if (!mask_id.has_value() || *mask_id == *cap_id) {
+    storage_->Deinitialize();
     state_.store(State::kUninitialized, std::memory_order_release);
     return false;
   }
-  frame_ = std::move(*allocated);
+  if (!storage_->Initialize()) {
+    storage_->Deinitialize();
+    state_.store(State::kUninitialized, std::memory_order_release);
+    return false;
+  }
+  auto cap_handle  = storage_->GetHandle(*cap_id);
+  auto mask_handle = storage_->GetHandle(*mask_id);
+  if (!cap_handle.has_value() || !mask_handle.has_value() || cap_handle->key.empty() || mask_handle->key.empty() || cap_handle->key == mask_handle->key || cap_handle->bytes != capture_bytes ||
+      mask_handle->bytes != mask_bytes) {
+    storage_->Deinitialize();
+    state_.store(State::kUninitialized, std::memory_order_release);
+    return false;
+  }
+  frame_ = Frame{
+      CaptureHandle{std::move(cap_handle->key), cap_handle->bytes},
+      MaskHandle{std::move(mask_handle->key), mask_handle->bytes},
+  };
   state_.store(State::kAvailable, std::memory_order_release);
   return true;
 }
@@ -40,7 +57,7 @@ auto FrameManagerV1::Deinitialize() -> void {
   }
   frame_ = Frame{};
   if (storage_) {
-    storage_->Deallocate();
+    storage_->Deinitialize();
   }
   state_.store(State::kUninitialized, std::memory_order_release);
 }

@@ -4,14 +4,19 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <chrono>
 #include <composition_interfaces/srv/load_node.hpp>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <optional>
 #include <plaif_steam_msgs/action/request_route.hpp>
+#include <plaif_vision_msgs/srv/request_capture.hpp>
+#include <plaif_vision_msgs/srv/request_polishing.hpp>
+#include <plaif_vision_msgs/srv/request_segmentation.hpp>
 #include <rcl_interfaces/msg/parameter.hpp>
 #include <rcl_interfaces/msg/parameter_type.hpp>
 #include <rclcpp/rclcpp.hpp>
@@ -28,8 +33,7 @@ namespace {
 class ScopedTempDir final {
  public:
   explicit ScopedTempDir(const std::string& suffix)
-      : path_(std::filesystem::temp_directory_path() /
-              ("plaif_vc_test_" + std::to_string(::getpid()) + "_" + suffix)) {
+      : path_(std::filesystem::temp_directory_path() / ("plaif_vc_test_" + std::to_string(::getpid()) + "_" + suffix)) {
     std::error_code ec;
     std::filesystem::remove_all(path_, ec);
     std::filesystem::create_directories(path_, ec);
@@ -89,6 +93,8 @@ class ScopedChildProcess final {
     pid_ = pid;
     return true;
   }
+
+  auto Pid() const -> pid_t { return pid_; }
 
   auto StopWithSigint(int timeout_ms) -> std::optional<int> {
     if (pid_ <= 0) {
@@ -171,10 +177,10 @@ auto LoadFourVisionComponents(const std::shared_ptr<rclcpp::Context>& ctx) -> vo
   ASSERT_TRUE(client->wait_for_service(std::chrono::seconds(5)));
 
   constexpr ComponentSpec kSpecs[] = {
-      {"plaif_coordinator", "vision::ros2::CoordinatorNode", "coordinator_node"},
-      {"plaif_camera", "vision::ros2::CameraNode", "camera_node"},
-      {"plaif_segmentation", "vision::ros2::SegmentationNode", "segmentation_node"},
-      {"plaif_polishing", "vision::ros2::PolishingNode", "polishing_node"},
+      {"plaif_vision_coordinator", "vision::ros2::CoordinatorNode", "coordinator_node"},
+      {"plaif_vision_camera", "vision::ros2::CameraNode", "camera_node"},
+      {"plaif_vision_segmentation", "vision::ros2::SegmentationNode", "segmentation_node"},
+      {"plaif_vision_polishing", "vision::ros2::PolishingNode", "polishing_node"},
   };
 
   for (const auto& spec : kSpecs) {
@@ -190,12 +196,10 @@ auto LoadFourVisionComponents(const std::shared_ptr<rclcpp::Context>& ctx) -> vo
     req->extra_arguments.push_back(intra_param);
 
     auto fut = client->async_send_request(req);
-    ASSERT_EQ(fut.wait_for(std::chrono::seconds(5)), std::future_status::ready)
-        << "timeout loading " << spec.package_name << "/" << spec.plugin_name;
+    ASSERT_EQ(fut.wait_for(std::chrono::seconds(5)), std::future_status::ready) << "timeout loading " << spec.package_name << "/" << spec.plugin_name;
     const auto resp = fut.get();
     ASSERT_NE(resp, nullptr);
-    ASSERT_TRUE(resp->success)
-        << "failed loading " << spec.package_name << "/" << spec.plugin_name << ": " << resp->error_message;
+    ASSERT_TRUE(resp->success) << "failed loading " << spec.package_name << "/" << spec.plugin_name << ": " << resp->error_message;
   }
 }
 
@@ -234,7 +238,8 @@ auto CountOccurrences(const std::string& haystack,
 }
 
 // container/test/p0-a/plan.md P0-A A9
-TEST(VisionContainerProcessTest, LogsVersionAndConfigDirOnceAndExitsCleanlyOnSigint) {
+TEST(VisionContainerProcessTest,
+     LogsVersionAndConfigDirOnceAndExitsCleanlyOnSigint) {
   constexpr int      kDomainId = 198;
   ScopedTempDir      log_dir("a9");
   ScopedChildProcess proc;
@@ -276,7 +281,8 @@ TEST(VisionContainerProcessTest, LogsVersionAndConfigDirOnceAndExitsCleanlyOnSig
 }
 
 // container/test/p0-a/plan.md P0-A A10
-TEST(VisionContainerProcessTest, RegistersAllFourVisionNodesInSingleProcess) {
+TEST(VisionContainerProcessTest,
+     RegistersAllFourVisionNodesInSingleProcess) {
   constexpr int      kDomainId = 199;
   ScopedTempDir      log_dir("a10");
   ScopedChildProcess proc;
@@ -333,7 +339,8 @@ TEST(VisionContainerProcessTest, RegistersAllFourVisionNodesInSingleProcess) {
 }
 
 // container/test/p0-a/plan.md P0-A A13
-TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) {
+TEST(VisionContainerProcessTest,
+     ServesRequestRouteActionAndLogsViaPlaifLogger) {
   using RequestRouteAction     = plaif_steam_msgs::action::RequestRoute;
   constexpr int      kDomainId = 197;
   ScopedTempDir      log_dir("a13");
@@ -405,14 +412,14 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   goal.seat.side       = 1u;
   goal.seat.material   = 3u;
 
-  auto gh_future = client->async_send_goal(goal);
-  ASSERT_EQ(gh_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
-  auto goal_handle = gh_future.get();
+  auto gh_fut = client->async_send_goal(goal);
+  ASSERT_EQ(gh_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  auto goal_handle = gh_fut.get();
   ASSERT_NE(goal_handle, nullptr);
 
-  auto res_future = client->async_get_result(goal_handle);
-  ASSERT_EQ(res_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
-  const auto wrapped = res_future.get();
+  auto res_fut = client->async_get_result(goal_handle);
+  ASSERT_EQ(res_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto wrapped = res_fut.get();
   EXPECT_EQ(wrapped.code, rclcpp_action::ResultCode::SUCCEEDED);
   ASSERT_NE(wrapped.result, nullptr);
   EXPECT_EQ(wrapped.result->error_code, 0u);
@@ -432,6 +439,9 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   ASSERT_TRUE(goal_logged);
+
+  const pid_t container_pid = proc.Pid();
+  ASSERT_GT(container_pid, 0);
 
   const std::optional<int> exit_code = proc.StopWithSigint(4000);
   ASSERT_TRUE(exit_code.has_value());
@@ -473,13 +483,50 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   ASSERT_NE(mask_key_end, std::string::npos);
   const std::string mask_key = content.substr(mask_key_start, mask_key_end - mask_key_start);
 
-  const std::string proc_prefix = "proc://0x";
-  EXPECT_EQ(cap_key.compare(0u, proc_prefix.size(), proc_prefix), 0);
-  EXPECT_GT(cap_key.size(), proc_prefix.size());
-  EXPECT_EQ(cap_key.find_first_not_of("0123456789abcdefABCDEF", proc_prefix.size()), std::string::npos);
-  EXPECT_EQ(mask_key.compare(0u, proc_prefix.size(), proc_prefix), 0);
-  EXPECT_GT(mask_key.size(), proc_prefix.size());
-  EXPECT_EQ(mask_key.find_first_not_of("0123456789abcdefABCDEF", proc_prefix.size()), std::string::npos);
+  auto parse_canonical_u64 = [](const std::string& token) -> std::optional<std::uint64_t> {
+    if (token.empty()) {
+      return std::nullopt;
+    }
+    if (token.size() > 1u && token.front() == '0') {
+      return std::nullopt;
+    }
+    if (token.find_first_not_of("0123456789") != std::string::npos) {
+      return std::nullopt;
+    }
+    char* end_ptr  = nullptr;
+    errno          = 0;
+    const auto val = std::strtoull(token.c_str(), &end_ptr, 10);
+    if (errno != 0 || end_ptr == nullptr || *end_ptr != '\0') {
+      return std::nullopt;
+    }
+    return static_cast<std::uint64_t>(val);
+  };
+  const auto has_canonical_blk_key = [&parse_canonical_u64, container_pid](const std::string& key) -> bool {
+    const std::string k_prefix = "blk://";
+    if (key.compare(0u, k_prefix.size(), k_prefix) != 0) {
+      return false;
+    }
+    const auto sep1 = key.find(':', k_prefix.size());
+    if (sep1 == std::string::npos) {
+      return false;
+    }
+    const auto sep2 = key.find(':', sep1 + 1u);
+    if (sep2 == std::string::npos || key.find(':', sep2 + 1u) != std::string::npos) {
+      return false;
+    }
+    const auto storage_id = parse_canonical_u64(key.substr(k_prefix.size(), sep1 - k_prefix.size()));
+    const auto slot       = parse_canonical_u64(key.substr(sep1 + 1u, sep2 - sep1 - 1u));
+    const auto gen        = parse_canonical_u64(key.substr(sep2 + 1u));
+    if (!storage_id.has_value() || !slot.has_value() || !gen.has_value()) {
+      return false;
+    }
+    if (*gen < 1ULL || (*storage_id & 0xFFFFFFFFULL) < 1ULL) {
+      return false;
+    }
+    return (*storage_id >> 32U) == static_cast<std::uint64_t>(static_cast<std::uint32_t>(container_pid));
+  };
+  EXPECT_TRUE(has_canonical_blk_key(cap_key)) << "cap_key=" << cap_key << " container_pid=" << container_pid;
+  EXPECT_TRUE(has_canonical_blk_key(mask_key)) << "mask_key=" << mask_key << " container_pid=" << container_pid;
   EXPECT_NE(cap_key, mask_key);
 
   const auto pol_pos = content.find("polishing 경로 요청 수신 : seat_id SEAT-P0A-A13");
@@ -490,6 +537,202 @@ TEST(VisionContainerProcessTest, ServesRequestRouteActionAndLogsViaPlaifLogger) 
   EXPECT_NE(pol_line.find("mask_key " + mask_key + ", mask_bytes 1024"), std::string::npos);
   EXPECT_NE(content.find(goal_done_line), std::string::npos);
   EXPECT_NE(content.find("action server 중지 완료 : camera/request_route"), std::string::npos);
+}
+
+// container/test/p0-a/plan.md P0-A A15
+TEST(VisionContainerProcessTest,
+     WorkerServicesRejectInvalidFrameHandlesWithShmError) {
+  using RequestCaptureSrv      = plaif_vision_msgs::srv::RequestCapture;
+  using RequestSegmentationSrv = plaif_vision_msgs::srv::RequestSegmentation;
+  using RequestPolishingSrv    = plaif_vision_msgs::srv::RequestPolishing;
+
+  constexpr int      kDomainId = 196;
+  ScopedTempDir      log_dir("a15");
+  ScopedChildProcess proc;
+  ASSERT_TRUE(proc.Spawn(PLAIF_COMPONENT_CONTAINER_BIN, log_dir.Path().string(), kDomainId));
+
+  ::setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST", 1);
+  auto                ctx = std::make_shared<rclcpp::Context>();
+  rclcpp::InitOptions init_opts;
+  init_opts.set_domain_id(static_cast<std::size_t>(kDomainId));
+  ctx->init(0, nullptr, init_opts);
+  LoadFourVisionComponents(ctx);
+
+  rclcpp::NodeOptions node_opts;
+  node_opts.context(ctx);
+  auto observer   = std::make_shared<rclcpp::Node>("vision_test_worker_client", node_opts);
+  auto cap_client = observer->create_client<RequestCaptureSrv>("vision/camera/capture");
+  auto seg_client = observer->create_client<RequestSegmentationSrv>("vision/segmentation/segment");
+  auto pol_client = observer->create_client<RequestPolishingSrv>("vision/polishing/plan");
+
+  rclcpp::ExecutorOptions exec_opts;
+  exec_opts.context = ctx;
+  rclcpp::executors::SingleThreadedExecutor exec(exec_opts);
+  exec.add_node(observer);
+  std::thread spin_thread([&exec]() { exec.spin(); });
+
+  struct ClientGuard final {
+    rclcpp::executors::SingleThreadedExecutor&         exec;
+    std::thread&                                       spin_thread;
+    rclcpp::Client<RequestCaptureSrv>::SharedPtr&      cap_client;
+    rclcpp::Client<RequestSegmentationSrv>::SharedPtr& seg_client;
+    rclcpp::Client<RequestPolishingSrv>::SharedPtr&    pol_client;
+    std::shared_ptr<rclcpp::Node>&                     observer;
+    std::shared_ptr<rclcpp::Context>&                  ctx;
+    ~ClientGuard() {
+      exec.cancel();
+      if (spin_thread.joinable()) {
+        spin_thread.join();
+      }
+      cap_client.reset();
+      seg_client.reset();
+      pol_client.reset();
+      observer.reset();
+      ctx->shutdown("test complete");
+    }
+  } guard{exec, spin_thread, cap_client, seg_client, pol_client, observer, ctx};
+
+  bool       started        = false;
+  const auto start_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
+  while (std::chrono::steady_clock::now() < start_deadline) {
+    const auto live_log = FindVisionLogFile(log_dir.Path());
+    if (live_log.has_value() && ReadAllText(*live_log).find("Vision Container 시작") != std::string::npos) {
+      started = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  ASSERT_TRUE(started);
+
+  ASSERT_TRUE(cap_client->wait_for_service(std::chrono::seconds(5)));
+  ASSERT_TRUE(seg_client->wait_for_service(std::chrono::seconds(5)));
+  ASSERT_TRUE(pol_client->wait_for_service(std::chrono::seconds(5)));
+
+  const pid_t container_pid = proc.Pid();
+  ASSERT_GT(container_pid, 0);
+  const std::string foreign_storage_id = std::to_string(((static_cast<std::uint64_t>(static_cast<std::uint32_t>(container_pid)) + 1ULL) << 32U) | 1ULL);
+
+  auto cap_req                  = std::make_shared<RequestCaptureSrv::Request>();
+  cap_req->seat_id              = "SEAT-P0A-A15";
+  cap_req->capture_handle.key   = "blk://" + foreign_storage_id + ":0:1";
+  cap_req->capture_handle.bytes = 4096u;
+  auto cap_fut                  = cap_client->async_send_request(cap_req);
+  ASSERT_EQ(cap_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto cap_resp = cap_fut.get();
+  ASSERT_NE(cap_resp, nullptr);
+  EXPECT_EQ(cap_resp->error_code, 41u);
+
+  auto seg_req                  = std::make_shared<RequestSegmentationSrv::Request>();
+  seg_req->seat_id              = "SEAT-P0A-A15";
+  seg_req->capture_handle.key   = "";
+  seg_req->capture_handle.bytes = 4096u;
+  seg_req->mask_handle.key      = "blk://bad:0:1";
+  seg_req->mask_handle.bytes    = 1024u;
+  auto seg_fut                  = seg_client->async_send_request(seg_req);
+  ASSERT_EQ(seg_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto seg_resp = seg_fut.get();
+  ASSERT_NE(seg_resp, nullptr);
+  EXPECT_EQ(seg_resp->error_code, 41u);
+
+  auto pol_req                  = std::make_shared<RequestPolishingSrv::Request>();
+  pol_req->seat.seat_id         = "SEAT-P0A-A15";
+  pol_req->capture_handle.key   = "blk://" + foreign_storage_id + ":0:1";
+  pol_req->capture_handle.bytes = 4096u;
+  pol_req->mask_handle.key      = "blk://" + foreign_storage_id + ":1:1";
+  pol_req->mask_handle.bytes    = 1024u;
+  auto pol_fut                  = pol_client->async_send_request(pol_req);
+  ASSERT_EQ(pol_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto pol_resp = pol_fut.get();
+  ASSERT_NE(pol_resp, nullptr);
+  EXPECT_EQ(pol_resp->error_code, 41u);
+  EXPECT_TRUE(pol_resp->routes.empty());
+
+  using RequestRoute = plaif_steam_msgs::action::RequestRoute;
+  auto action_client = rclcpp_action::create_client<RequestRoute>(observer, "camera/request_route");
+  ASSERT_TRUE(action_client->wait_for_action_server(std::chrono::seconds(5)));
+  RequestRoute::Goal goal;
+  goal.seat.seat_id = "SEAT-P0A-A15-KEY";
+  auto goal_fut     = action_client->async_send_goal(goal);
+  ASSERT_EQ(goal_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  auto goal_handle = goal_fut.get();
+  ASSERT_NE(goal_handle, nullptr);
+  auto res_fut = action_client->async_get_result(goal_handle);
+  ASSERT_EQ(res_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  EXPECT_EQ(res_fut.get().code, rclcpp_action::ResultCode::SUCCEEDED);
+
+  std::string       cap_key;
+  const std::string cam_prefix   = "camera 촬영 요청 수신 : seat_id SEAT-P0A-A15-KEY, capture_key ";
+  const std::string cam_suffix   = ", capture_bytes 4096";
+  const auto        key_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
+  while (std::chrono::steady_clock::now() < key_deadline) {
+    const auto live_log = FindVisionLogFile(log_dir.Path());
+    if (live_log.has_value()) {
+      const std::string text    = ReadAllText(*live_log);
+      const auto        cam_pos = text.find(cam_prefix);
+      if (cam_pos != std::string::npos) {
+        const auto key_start = cam_pos + cam_prefix.size();
+        const auto key_end   = text.find(cam_suffix, key_start);
+        if (key_end != std::string::npos) {
+          cap_key = text.substr(key_start, key_end - key_start);
+          break;
+        }
+      }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  ASSERT_FALSE(cap_key.empty());
+
+  auto cap_mismatch_req                  = std::make_shared<RequestCaptureSrv::Request>();
+  cap_mismatch_req->seat_id              = "SEAT-P0A-A15-SIZE";
+  cap_mismatch_req->capture_handle.key   = cap_key;
+  cap_mismatch_req->capture_handle.bytes = 2048u;
+  auto cap_mismatch_fut                  = cap_client->async_send_request(cap_mismatch_req);
+  ASSERT_EQ(cap_mismatch_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto cap_mismatch_resp = cap_mismatch_fut.get();
+  ASSERT_NE(cap_mismatch_resp, nullptr);
+  EXPECT_EQ(cap_mismatch_resp->error_code, 41u);
+
+  auto seg_dup_req                  = std::make_shared<RequestSegmentationSrv::Request>();
+  seg_dup_req->seat_id              = "SEAT-P0A-A15-DUP";
+  seg_dup_req->capture_handle.key   = cap_key;
+  seg_dup_req->capture_handle.bytes = 4096u;
+  seg_dup_req->mask_handle.key      = cap_key;
+  seg_dup_req->mask_handle.bytes    = 4096u;
+  auto seg_dup_fut                  = seg_client->async_send_request(seg_dup_req);
+  ASSERT_EQ(seg_dup_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto seg_dup_resp = seg_dup_fut.get();
+  ASSERT_NE(seg_dup_resp, nullptr);
+  EXPECT_EQ(seg_dup_resp->error_code, 41u);
+
+  auto pol_dup_req                  = std::make_shared<RequestPolishingSrv::Request>();
+  pol_dup_req->seat.seat_id         = "SEAT-P0A-A15-DUP";
+  pol_dup_req->capture_handle.key   = cap_key;
+  pol_dup_req->capture_handle.bytes = 4096u;
+  pol_dup_req->mask_handle.key      = cap_key;
+  pol_dup_req->mask_handle.bytes    = 4096u;
+  auto pol_dup_fut                  = pol_client->async_send_request(pol_dup_req);
+  ASSERT_EQ(pol_dup_fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  const auto pol_dup_resp = pol_dup_fut.get();
+  ASSERT_NE(pol_dup_resp, nullptr);
+  EXPECT_EQ(pol_dup_resp->error_code, 41u);
+  EXPECT_TRUE(pol_dup_resp->routes.empty());
+
+  action_client.reset();
+
+  const std::optional<int> exit_code = proc.StopWithSigint(4000);
+  ASSERT_TRUE(exit_code.has_value());
+  EXPECT_EQ(*exit_code, 0);
+
+  const auto log_file = FindVisionLogFile(log_dir.Path());
+  ASSERT_TRUE(log_file.has_value());
+  const std::string content = ReadAllText(*log_file);
+  EXPECT_NE(content.find("Vision Container 시작"), std::string::npos);
+  EXPECT_NE(content.find("camera 촬영 프레임 쓰기 실패"), std::string::npos);
+  EXPECT_NE(content.find("segmentation 프레임 접근 실패"), std::string::npos);
+  EXPECT_NE(content.find("polishing 프레임 접근 실패"), std::string::npos);
+  EXPECT_NE(content.find("segmentation 프레임 키 중복"), std::string::npos);
+  EXPECT_NE(content.find("polishing 프레임 키 중복"), std::string::npos);
+  EXPECT_NE(content.find("Vision Container 종료"), std::string::npos);
 }
 
 } // namespace

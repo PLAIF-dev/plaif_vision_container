@@ -15,8 +15,6 @@
 
 namespace vision {
 
-struct VisionControllerV1Impl;
-
 class VisionControllerV1 final : public IVisionController {
  public:
   VisionControllerV1(std::shared_ptr<IFrameManager>       frame_mgr,
@@ -50,7 +48,8 @@ class VisionControllerV1 final : public IVisionController {
                          ClientResponse<PolishingResponse>& resp) -> void;
 
  private:
-  std::shared_ptr<VisionControllerV1Impl> impl_;
+  class Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 } // namespace vision

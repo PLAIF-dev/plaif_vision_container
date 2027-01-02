@@ -12,8 +12,6 @@ class Node;
 
 namespace vision::ros2 {
 
-struct SegmentationClientRos2Impl;
-
 class SegmentationClientRos2 final : public ISegmentationClient {
  public:
   SegmentationClientRos2(rclcpp::Node&                          node,
@@ -31,7 +29,8 @@ class SegmentationClientRos2 final : public ISegmentationClient {
   [[nodiscard]] auto RequestSegmentation(const SegmentationRequest& req) -> ClientResponse<SegmentationResponse> override;
 
  private:
-  std::shared_ptr<SegmentationClientRos2Impl> impl_;
+  class Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 } // namespace vision::ros2

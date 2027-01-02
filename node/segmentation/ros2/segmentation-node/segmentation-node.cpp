@@ -6,7 +6,8 @@
 namespace vision::ros2 {
 
 SegmentationNode::SegmentationNode(const rclcpp::NodeOptions& options)
-    : rclcpp::Node("segmentation_node", options),
+    : rclcpp::Node("segmentation_node",
+                   options),
       endpoint_(std::make_unique<SegmentationEndpointRos2>(*this)) {}
 
 SegmentationNode::~SegmentationNode() { endpoint_.reset(); }

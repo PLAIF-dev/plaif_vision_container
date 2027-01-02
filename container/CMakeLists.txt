@@ -45,6 +45,10 @@ if(BUILD_TESTING)
   find_package(rclcpp_action REQUIRED)
   find_package(composition_interfaces REQUIRED)
   find_package(plaif_steam_msgs 0.1.0 REQUIRED)
+  find_package(plaif_vision_msgs 0.1.0 REQUIRED)
+  if(NOT TARGET plaif_vision_msgs::plaif_vision_msgs)
+    message(FATAL_ERROR "plaif_vision_msgs package does not provide plaif_vision_msgs::plaif_vision_msgs")
+  endif()
 
   find_program(RCLCPP_COMPONENT_CONTAINER_MT_BIN
     NAMES component_container_mt
