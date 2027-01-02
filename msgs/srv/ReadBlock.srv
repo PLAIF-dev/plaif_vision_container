@@ -1,0 +1,5 @@
+string key
+uint64 expected_bytes
+---
+uint8 status
+uint8[] payload

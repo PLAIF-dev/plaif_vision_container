@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(plaif_vision_msgs VERSION 0.1.0 LANGUAGES C CXX)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
@@ -12,6 +13,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/RequestCapture.srv"
   "srv/RequestSegmentation.srv"
   "srv/RequestPolishing.srv"
+  "srv/WriteBlock.srv"
+  "srv/ReadBlock.srv"
   DEPENDENCIES plaif_steam_msgs
 )
 
