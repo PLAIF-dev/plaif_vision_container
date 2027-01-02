@@ -12,3 +12,8 @@ frozen-tests*.json
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Local IDE / tooling
+.clangd
+.vscode/
+.ruff_cache/
